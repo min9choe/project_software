@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>디지털 논리회로 시뮬레이터</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="toolbar">
+    <span class="app-title">논리회로 시뮬레이터</span>
+    <button id="btn-new">새 회로</button>
+    <!-- 아래 기능은 해당 주차에 구현 -->
+    <button disabled title="47주차(M6) 구현 예정">열기</button>
+    <button disabled title="47주차(M6) 구현 예정">저장</button>
+    <button disabled title="49주차 구현 예정">예제 ▾</button>
+    <button disabled title="47주차(M5) 구현 예정">진리표</button>
+    <button disabled title="48주차 구현 예정">클록 ▶</button>
+    <label class="toggle disabled" title="45주차(M3) 구현 예정"><input type="checkbox" checked disabled> 0/1 표시</label>
+  </header>
+
+  <main class="layout">
+    <aside id="palette" class="palette"></aside>
+    <section class="canvas-wrap">
+      <canvas id="workspace" tabindex="0"></canvas>
+    </section>
+    <aside class="side">
+      <h3>속성</h3>
+      <div id="properties"></div>
+    </aside>
+  </main>
+
+  <footer id="status" class="statusbar"></footer>
+
+  <!-- 순서대로 불러옴 (ES 모듈을 쓰지 않아 file://에서도 실행됨) -->
+  <script src="js/core/components.js"></script>
+  <script src="js/core/circuit.js"></script>
+  <script src="js/ui/renderer.js"></script>
+  <script src="js/ui/editor.js"></script>
+  <script src="js/ui/panels.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
