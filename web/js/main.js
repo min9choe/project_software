@@ -2,9 +2,16 @@
 window.LogicSim = window.LogicSim || {};
 
 (function (LS) {
+  var noticeTimer = null;
+
   var app = {
     circuit: LS.circuit.createCircuit(),
-    selectedId: null,
+    selectedId: null,      // 선택한 소자 id
+    selectedWireId: null,  // 선택한 연결선 id
+    showValues: true,      // 포트 옆 0/1 표시
+    hoverPort: null,       // 마우스가 올라간 포트 (강조 표시)
+    wiring: null,          // 배선 중인 임시 선
+    message: '',           // 상태 표시줄 안내 문구
     canvas: null,
     ctx: null,
     width: 0,
@@ -12,7 +19,11 @@ window.LogicSim = window.LogicSim || {};
 
     // 캔버스만 다시 그림
     redraw: function () {
-      LS.renderer.render(app.ctx, app.circuit, { width: app.width, height: app.height, selectedId: app.selectedId });
+      LS.renderer.render(app.ctx, app.circuit, {
+        width: app.width, height: app.height,
+        selectedId: app.selectedId, selectedWireId: app.selectedWireId,
+        showValues: app.showValues, hoverPort: app.hoverPort, wiring: app.wiring
+      });
     },
     // 캔버스 + 패널 갱신 (선택 변경, 드래그 중)
     refresh: function () {
@@ -23,6 +34,16 @@ window.LogicSim = window.LogicSim || {};
     // 회로 내용이 바뀌었을 때 (이후 시뮬레이션 재계산, 자동 저장도 여기서)
     changed: function () {
       app.refresh();
+    },
+    // 상태 표시줄에 잠깐 안내 문구 표시
+    notice: function (text) {
+      app.message = text;
+      LS.panels.updateStatus(app, document.getElementById('status'));
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(function () {
+        app.message = '';
+        LS.panels.updateStatus(app, document.getElementById('status'));
+      }, 3000);
     }
   };
 
