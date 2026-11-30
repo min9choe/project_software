@@ -62,6 +62,38 @@
       assertEq(LS.components.portPosition(c, 'zzz'), null);
     });
 
+    // ---- M2 게이트 7종 진리표 ----
+    // 기대값: 입력 (a,b) = 00, 01, 10, 11 순서의 출력
+    var GATE_TABLE = {
+      AND: [0, 0, 0, 1], OR: [0, 1, 1, 1], NAND: [1, 1, 1, 0],
+      NOR: [1, 0, 0, 0], XOR: [0, 1, 1, 0], XNOR: [1, 0, 0, 1]
+    };
+    Object.keys(GATE_TABLE).forEach(function (t) {
+      test('M2', t + ' 게이트 진리표 (' + GATE_TABLE[t].join('') + ')', function () {
+        var def = LS.components.get(t);
+        [[0, 0], [0, 1], [1, 0], [1, 1]].forEach(function (ab, i) {
+          var out = def.evaluate({ in0: ab[0], in1: ab[1] }, { props: {} }).out;
+          assertEq(out, GATE_TABLE[t][i], t + '(' + ab.join(',') + ')');
+        });
+      });
+    });
+    test('M2', 'NOT 게이트 진리표 (10)', function () {
+      var def = LS.components.get('NOT');
+      assertEq(def.evaluate({ in0: 0 }, { props: {} }).out, 1, 'NOT(0)');
+      assertEq(def.evaluate({ in0: 1 }, { props: {} }).out, 0, 'NOT(1)');
+    });
+    test('M2', '입력 스위치는 value 속성을 출력함', function () {
+      var def = LS.components.get('INPUT');
+      assertEq(def.evaluate({}, { props: { value: 0 } }).out, 0);
+      assertEq(def.evaluate({}, { props: { value: 1 } }).out, 1);
+    });
+    test('M2', '모든 소자에 evaluate와 draw가 있음', function () {
+      LS.components.list().forEach(function (d) {
+        assert(typeof d.evaluate === 'function', d.type + ' evaluate 없음');
+        assert(typeof d.draw === 'function', d.type + ' draw 없음');
+      });
+    });
+
     // ---- M1 편집기 (회로 모델) ----
     test('M1', '그리드 스냅 (20px)', function () {
       assertEq(C.snap(0), 0); assertEq(C.snap(9), 0); assertEq(C.snap(10), 20);
