@@ -171,12 +171,15 @@ window.LogicSim = window.LogicSim || {};
   }
 
   // 두 점 사이 직교 경로(꺾은선)의 점 목록
-  //  - 정방향(끝점이 오른쪽): 수평 → 수직 → 수평, 가운데에서 한 번 꺾음
+  //  - 정방향(끝점이 오른쪽): 수평 → 수직 → 수평
+  //    수직 구간은 도착 입력 포트 앞 (20 + 20×lane)px에 둠. lane = 입력 포트 순번
+  //    → 같은 게이트의 in0, in1로 가는 선이 서로 겹치지 않음
   //  - 역방향(되먹임 선): 출력에서 오른쪽으로 10px 나간 뒤 돌아서 입력 왼쪽 10px로 들어감
-  function wirePath(p1, p2) {
+  function wirePath(p1, p2, lane) {
     if (p1.y === p2.y && p2.x >= p1.x) return [p1, p2];
     if (p2.x >= p1.x + 20) {
-      var mx = Math.round((p1.x + p2.x) / 2 / 10) * 10;
+      var mx = p2.x - 20 - 20 * (lane || 0);
+      if (mx < p1.x + 10) mx = Math.round((p1.x + p2.x) / 2 / 10) * 10; // 간격이 좁으면 가운데
       return [p1, { x: mx, y: p1.y }, { x: mx, y: p2.y }, p2];
     }
     var my = Math.round((p1.y + p2.y) / 2 / 10) * 10;
@@ -191,7 +194,9 @@ window.LogicSim = window.LogicSim || {};
     var a = findComponent(circuit, w.from.comp);
     var b = findComponent(circuit, w.to.comp);
     if (!a || !b) return [];
-    return wirePath(LS.components.portPosition(a, w.from.port), LS.components.portPosition(b, w.to.port));
+    var lane = 0;
+    LS.components.get(b.type).inputs.forEach(function (p, i) { if (p.name === w.to.port) lane = i; });
+    return wirePath(LS.components.portPosition(a, w.from.port), LS.components.portPosition(b, w.to.port), lane);
   }
 
   // 점과 선분 사이 거리

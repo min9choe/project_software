@@ -120,6 +120,14 @@ window.LogicSim = window.LogicSim || {};
     var base = document.createElement('span');
     base.textContent = '소자 ' + app.circuit.components.length + '개 · 연결선 ' + app.circuit.wires.length + '개';
     el.appendChild(base);
+    var sim = document.createElement('span');
+    if (app.sim.stable) {
+      sim.textContent = ' · 안정 (반복 ' + app.sim.iterations + '회)';
+    } else {
+      sim.className = 'status-warn';
+      sim.textContent = '⚠ 회로가 안정되지 않습니다(발진)';
+    }
+    el.appendChild(sim);
     if (app.message) {
       var m = document.createElement('span');
       m.className = 'status-msg';

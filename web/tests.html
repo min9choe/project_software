@@ -23,6 +23,7 @@
 
   <script src="js/core/components.js"></script>
   <script src="js/core/circuit.js"></script>
+  <script src="js/core/engine.js"></script>
   <script>
     // 의존성 없는 간단한 테스트 도구
     var results = [];
@@ -244,6 +245,91 @@
       assertEq(p.comp, a.id); assertEq(p.dir, 'out');
       assertEq(C.hitTestWire(ckt, 120, 22).id, w.id, '선 위');
       assertEq(C.hitTestWire(ckt, 120, 40), null, '선에서 먼 곳');
+    });
+
+    // ---- M4 시뮬레이션 엔진 ----
+    var E = LS.engine;
+    // 회로를 간단히 만드는 도우미
+    //  comps: { 이름: 타입 }, wires: [['A.out', 'G.in0'], ...]. 입력/출력 라벨은 이름으로 지정
+    function build(comps, wires) {
+      var ckt = C.createCircuit(), c = {};
+      Object.keys(comps).forEach(function (n) {
+        c[n] = C.addComponent(ckt, comps[n], 0, 0);
+        if ('label' in c[n].props) c[n].props.label = n;
+      });
+      wires.forEach(function (w) {
+        var a = w[0].split('.'), b = w[1].split('.');
+        C.addWire(ckt, { comp: c[a[0]].id, port: a[1] }, { comp: c[b[0]].id, port: b[1] });
+      });
+      return { ckt: ckt, c: c };
+    }
+    // 입력값을 넣고 계산한 뒤 출력 LED 값들을 돌려줌
+    function evalWith(t, inputs, outputs) {
+      Object.keys(inputs).forEach(function (n) { t.c[n].props.value = inputs[n]; });
+      var r = E.run(t.ckt);
+      assert(r.stable, '안정되지 않음');
+      return outputs.map(function (n) { return t.c[n].state.inputs['in']; });
+    }
+    function halfAdder() {
+      return build({ A: 'INPUT', B: 'INPUT', X: 'XOR', N: 'AND', S: 'OUTPUT', C: 'OUTPUT' },
+        [['A.out', 'X.in0'], ['B.out', 'X.in1'], ['A.out', 'N.in0'], ['B.out', 'N.in1'], ['X.out', 'S.in'], ['N.out', 'C.in']]);
+    }
+    function fullAdder() {
+      return build({ A: 'INPUT', B: 'INPUT', Cin: 'INPUT', X1: 'XOR', X2: 'XOR', A1: 'AND', A2: 'AND', O: 'OR', S: 'OUTPUT', Co: 'OUTPUT' },
+        [['A.out', 'X1.in0'], ['B.out', 'X1.in1'], ['X1.out', 'X2.in0'], ['Cin.out', 'X2.in1'],
+         ['A.out', 'A1.in0'], ['B.out', 'A1.in1'], ['X1.out', 'A2.in0'], ['Cin.out', 'A2.in1'],
+         ['A1.out', 'O.in0'], ['A2.out', 'O.in1'], ['X2.out', 'S.in'], ['O.out', 'Co.in']]);
+    }
+    test('M4', '반가산기: S = A⊕B, C = A·B (4가지 입력)', function () {
+      var t = halfAdder();
+      [[0, 0, 0, 0], [0, 1, 1, 0], [1, 0, 1, 0], [1, 1, 0, 1]].forEach(function (r) {
+        var o = evalWith(t, { A: r[0], B: r[1] }, ['S', 'C']);
+        assertEq(o.join(''), '' + r[2] + r[3], 'A=' + r[0] + ' B=' + r[1]);
+      });
+    });
+    test('M4', '전가산기: 8가지 입력에서 S, Cout = A+B+Cin', function () {
+      var t = fullAdder();
+      for (var n = 0; n < 8; n++) {
+        var a = (n >> 2) & 1, b = (n >> 1) & 1, ci = n & 1, sum = a + b + ci;
+        var o = evalWith(t, { A: a, B: b, Cin: ci }, ['S', 'Co']);
+        assertEq(o.join(''), '' + (sum & 1) + (sum >> 1), '입력 ' + a + b + ci);
+      }
+    });
+    test('M4', '연결되지 않은 입력은 0 (AND→0, NOR→1)', function () {
+      var t = build({ G: 'AND', H: 'NOR', Y: 'OUTPUT', Z: 'OUTPUT' }, [['G.out', 'Y.in'], ['H.out', 'Z.in']]);
+      assertEq(evalWith(t, {}, ['Y', 'Z']).join(''), '01');
+    });
+    test('M4', '출력 하나가 여러 입력으로 (fan-out)', function () {
+      var t = build({ A: 'INPUT', N1: 'NOT', N2: 'NOT', Y: 'OUTPUT', Z: 'OUTPUT' },
+        [['A.out', 'N1.in0'], ['A.out', 'N2.in0'], ['N1.out', 'Y.in'], ['N2.out', 'Z.in']]);
+      assertEq(evalWith(t, { A: 0 }, ['Y', 'Z']).join(''), '11');
+      assertEq(evalWith(t, { A: 1 }, ['Y', 'Z']).join(''), '00');
+    });
+    test('M4', 'NOT 3개 링은 발진으로 감지 (최대 반복 = 소자 수×2+10)', function () {
+      var t = build({ N1: 'NOT', N2: 'NOT', N3: 'NOT' },
+        [['N1.out', 'N2.in0'], ['N2.out', 'N3.in0'], ['N3.out', 'N1.in0']]);
+      var r = E.run(t.ckt);
+      assertEq(r.stable, false, '안정 여부');
+      assertEq(r.iterations, 3 * 2 + 10, '반복 횟수');
+    });
+    test('M4', 'NOT 하나를 자기 자신에 연결해도 발진 감지', function () {
+      var t = build({ N: 'NOT' }, [['N.out', 'N.in0']]);
+      assertEq(E.run(t.ckt).stable, false);
+    });
+    test('M4', 'SR 래치(NOR): 셋·유지·리셋·유지', function () {
+      // Q = NOR(R, Qn), Qn = NOR(S, Q)
+      var t = build({ S: 'INPUT', R: 'INPUT', G1: 'NOR', G2: 'NOR', Q: 'OUTPUT', Qn: 'OUTPUT' },
+        [['R.out', 'G1.in0'], ['G2.out', 'G1.in1'], ['S.out', 'G2.in0'], ['G1.out', 'G2.in1'],
+         ['G1.out', 'Q.in'], ['G2.out', 'Qn.in']]);
+      assertEq(evalWith(t, { S: 1, R: 0 }, ['Q', 'Qn']).join(''), '10', '셋');
+      assertEq(evalWith(t, { S: 0, R: 0 }, ['Q', 'Qn']).join(''), '10', '셋 후 유지');
+      assertEq(evalWith(t, { S: 0, R: 1 }, ['Q', 'Qn']).join(''), '01', '리셋');
+      assertEq(evalWith(t, { S: 0, R: 0 }, ['Q', 'Qn']).join(''), '01', '리셋 후 유지');
+    });
+    test('M4', '안정된 회로의 반복 횟수는 최대값보다 작음', function () {
+      var t = fullAdder();
+      var r = E.run(t.ckt);
+      assert(r.stable && r.iterations < t.ckt.components.length * 2 + 10, '반복 ' + r.iterations);
     });
 
     // ---- 결과 표시 ----
