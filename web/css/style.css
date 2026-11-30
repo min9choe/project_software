@@ -228,3 +228,15 @@ table.truth tbody tr:nth-child(even) td:not(.one) { background: #F6F7F8; }
 
 .toolbar button.active { border-color: var(--accent); background: #3A2A1E; }
 .prop-row input[type=number] { width: 80px; }
+
+.toolbar select {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid #3A4A5C;
+  border-radius: 4px;
+  background: #1E3044;
+  color: var(--light);
+  font: inherit;
+  cursor: pointer;
+}
+.toolbar select:hover { border-color: var(--accent); }

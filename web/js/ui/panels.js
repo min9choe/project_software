@@ -273,6 +273,27 @@ window.LogicSim = window.LogicSim || {};
       reader.readAsText(file, 'utf-8');
     });
 
+    // 예제 메뉴
+    var sel = document.getElementById('sel-example');
+    LS.examples.forEach(function (ex, i) {
+      var opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = (i + 1) + '. ' + ex.name;
+      opt.title = ex.desc;
+      sel.appendChild(opt);
+    });
+    sel.addEventListener('change', function () {
+      var ex = LS.examples[sel.value];
+      sel.value = '';
+      sel.blur();
+      if (!ex) return;
+      if (app.circuit.components.length > 0 && !window.confirm('현재 회로 대신 예제 「' + ex.name + '」를 열까요?')) return;
+      var result = LS.serialize.fromData(ex.data);
+      if (result.error) { window.alert(result.error); return; }
+      app.setCircuit(result.circuit);
+      app.notice('예제: ' + ex.name + ' — ' + ex.desc);
+    });
+
     document.getElementById('btn-truth').addEventListener('click', function () { showTruthTable(app); });
 
     // 순차회로: 클록 실행/일시정지, 한 단계, 초기화

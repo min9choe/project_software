@@ -174,7 +174,8 @@ window.LogicSim = window.LogicSim || {};
   //  - 정방향(끝점이 오른쪽): 수평 → 수직 → 수평
   //    수직 구간은 도착 입력 포트 앞 (20 + 20×lane)px에 둠. lane = 입력 포트 순번
   //    → 같은 게이트의 in0, in1로 가는 선이 서로 겹치지 않음
-  //  - 역방향(되먹임 선): 출력에서 오른쪽으로 10px 나간 뒤 돌아서 입력 왼쪽 10px로 들어감
+  //  - 역방향(되먹임 선): 출력에서 오른쪽으로 (10 + 10×lane)px 나간 뒤 돌아서
+  //    입력 왼쪽 (10 + 20×lane)px에서 들어감
   function wirePath(p1, p2, lane) {
     if (p1.y === p2.y && p2.x >= p1.x) return [p1, p2];
     if (p2.x >= p1.x + 20) {
@@ -183,9 +184,12 @@ window.LogicSim = window.LogicSim || {};
       return [p1, { x: mx, y: p1.y }, { x: mx, y: p2.y }, p2];
     }
     var my = Math.round((p1.y + p2.y) / 2 / 10) * 10;
+    if (Math.abs(p1.y - p2.y) < 40) my = Math.max(p1.y, p2.y) + 40; // 높이가 비슷하면 소자 아래로 돌아감
+    var sx = p1.x + 10 + 10 * (lane || 0);
+    var ex = p2.x - 10 - 20 * (lane || 0);
     return [
-      p1, { x: p1.x + 10, y: p1.y }, { x: p1.x + 10, y: my },
-      { x: p2.x - 10, y: my }, { x: p2.x - 10, y: p2.y }, p2
+      p1, { x: sx, y: p1.y }, { x: sx, y: my },
+      { x: ex, y: my }, { x: ex, y: p2.y }, p2
     ];
   }
 
