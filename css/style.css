@@ -157,3 +157,11 @@ button.small {
   cursor: pointer;
 }
 button.small:hover { border-color: var(--accent); }
+.statusbar .status-warn {
+  margin-left: 16px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: #FBE3CF;
+  color: #8A3A0C;
+  font-weight: bold;
+}

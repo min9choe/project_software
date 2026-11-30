@@ -12,6 +12,7 @@ window.LogicSim = window.LogicSim || {};
     hoverPort: null,       // 마우스가 올라간 포트 (강조 표시)
     wiring: null,          // 배선 중인 임시 선
     message: '',           // 상태 표시줄 안내 문구
+    sim: { stable: true, iterations: 0 }, // 마지막 시뮬레이션 결과
     canvas: null,
     ctx: null,
     width: 0,
@@ -31,8 +32,13 @@ window.LogicSim = window.LogicSim || {};
       LS.panels.updateProperties(app, document.getElementById('properties'));
       LS.panels.updateStatus(app, document.getElementById('status'));
     },
-    // 회로 내용이 바뀌었을 때 (이후 시뮬레이션 재계산, 자동 저장도 여기서)
+    // 다시 계산 (M4)
+    simulate: function () {
+      app.sim = LS.engine.run(app.circuit);
+    },
+    // 회로 내용이 바뀌었을 때: 다시 계산 → 화면 갱신
     changed: function () {
+      app.simulate();
       app.refresh();
     },
     // 상태 표시줄에 잠깐 안내 문구 표시
@@ -69,7 +75,7 @@ window.LogicSim = window.LogicSim || {};
     LS.editor.init(app);
     window.addEventListener('resize', resize);
     resize();
-    app.refresh();
+    app.changed();
   }
 
   LS.app = app;
