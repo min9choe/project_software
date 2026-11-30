@@ -73,6 +73,49 @@ window.LogicSim = window.LogicSim || {};
     ctx.restore();
   }
 
+  // 점이 선분 위에 있는지 (직교 선분이므로 범위만 확인)
+  function onSegment(p, a, b) {
+    return p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x) &&
+           p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y) &&
+           (a.x === b.x ? p.x === a.x : p.y === a.y);
+  }
+
+  // 분기점 표시: 같은 출력에서 나간 연결선이 갈라지는 곳에 점을 찍음
+  function drawJunctions(ctx, circuit) {
+    var nets = {};
+    circuit.wires.forEach(function (w) {
+      var key = w.from.comp + '.' + w.from.port;
+      (nets[key] = nets[key] || []).push(LS.circuit.wirePoints(circuit, w));
+    });
+    Object.keys(nets).forEach(function (key) {
+      var paths = nets[key];
+      if (paths.length < 2) return;
+      var src = key.split('.');
+      var v = outValue(LS.circuit.findComponent(circuit, src[0]), src[1]);
+      var done = {};
+      paths.forEach(function (pts, i) {
+        // 이 선의 꺾이는 점이 같은 출력의 다른 선 위에 있으면 분기점
+        for (var k = 1; k < pts.length - 1; k++) {
+          var p = pts[k], id = p.x + ',' + p.y;
+          if (done[id]) continue;
+          var hit = paths.some(function (other, j) {
+            if (j === i) return false;
+            for (var m = 0; m + 1 < other.length; m++) {
+              if (onSegment(p, other[m], other[m + 1])) return true;
+            }
+            return false;
+          });
+          if (!hit) continue;
+          done[id] = true;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, v ? 4 : 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = v ? COLOR.high : COLOR.low;
+          ctx.fill();
+        }
+      });
+    });
+  }
+
   // 포트: 연결 안 된 입력은 빈 원, 나머지는 신호 색으로 채운 원
   function drawPort(ctx, x, y, filled, v, hover) {
     ctx.beginPath();
@@ -168,6 +211,7 @@ window.LogicSim = window.LogicSim || {};
     circuit.wires.forEach(function (w) {
       drawWire(ctx, circuit, w, w.id === view.selectedWireId);
     });
+    drawJunctions(ctx, circuit);
     circuit.components.forEach(function (c) {
       drawComponent(ctx, circuit, c, view);
     });

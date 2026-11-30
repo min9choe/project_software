@@ -107,6 +107,27 @@ window.LogicSim = window.LogicSim || {};
       el.appendChild(row('라벨', input));
     }
 
+    if (comp.type === 'CLOCK') {
+      var period = document.createElement('input');
+      period.type = 'number';
+      period.min = 100;
+      period.step = 100;
+      period.value = comp.props.period;
+      period.title = '한 주기(0→1→0) 시간, 100ms 이상';
+      period.addEventListener('change', function () {
+        var v = parseInt(period.value, 10);
+        if (!(v >= 100)) v = 100;
+        comp.props.period = v;
+        period.value = v;
+        app.save();
+      });
+      el.appendChild(row('주기(ms)', period));
+    }
+
+    if (LS.components.get(comp.type).clocked) {
+      el.appendChild(row('상태 Q', String(comp.state && comp.state.q ? 1 : 0)));
+    }
+
     if (comp.type === 'INPUT') {
       el.appendChild(row('값', button(String(comp.props.value ? 1 : 0) + ' (클릭해 전환)', 'small', function () {
         LS.editor.toggleInput(app, comp);
@@ -129,6 +150,11 @@ window.LogicSim = window.LogicSim || {};
       sim.textContent = '⚠ 회로가 안정되지 않습니다(발진)';
     }
     el.appendChild(sim);
+    if (app.clockRunning) {
+      var clk = document.createElement('span');
+      clk.textContent = ' · 클록 실행 중';
+      el.appendChild(clk);
+    }
     if (app.message) {
       var m = document.createElement('span');
       m.className = 'status-msg';
@@ -248,6 +274,11 @@ window.LogicSim = window.LogicSim || {};
     });
 
     document.getElementById('btn-truth').addEventListener('click', function () { showTruthTable(app); });
+
+    // 순차회로: 클록 실행/일시정지, 한 단계, 초기화
+    document.getElementById('btn-run').addEventListener('click', function () { app.toggleClock(); });
+    document.getElementById('btn-step').addEventListener('click', function () { app.stepClock(); });
+    document.getElementById('btn-reset').addEventListener('click', function () { app.resetState(); });
     document.getElementById('modal-close').addEventListener('click', closeModal);
     document.getElementById('modal').addEventListener('mousedown', function (e) {
       if (e.target.id === 'modal') closeModal(); // 바깥 클릭
@@ -260,7 +291,15 @@ window.LogicSim = window.LogicSim || {};
     });
   }
 
+  function updateClockButtons(app) {
+    var b = document.getElementById('btn-run');
+    b.textContent = app.clockRunning ? '⏸ 일시정지' : '▶ 클록 실행';
+    b.classList.toggle('active', app.clockRunning);
+    document.getElementById('btn-step').disabled = app.clockRunning;
+  }
+
   LS.panels = {
+    updateClockButtons: updateClockButtons,
     buildPalette: buildPalette,
     updateProperties: updateProperties,
     updateStatus: updateStatus,

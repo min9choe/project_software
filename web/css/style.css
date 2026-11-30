@@ -225,3 +225,6 @@ table.truth th.out { background: #2B3B4D; }
 table.truth .first { border-left: 3px solid var(--dark); }
 table.truth td.one { color: var(--accent-text); font-weight: bold; background: #FBE3CF; }
 table.truth tbody tr:nth-child(even) td:not(.one) { background: #F6F7F8; }
+
+.toolbar button.active { border-color: var(--accent); background: #3A2A1E; }
+.prop-row input[type=number] { width: 80px; }
