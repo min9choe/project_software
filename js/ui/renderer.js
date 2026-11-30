@@ -1,5 +1,5 @@
 // Canvas 그리기: 그리드, 소자, 선택 표시
-// 게이트 ANSI 기호는 44주차(M2), 연결선과 신호 색상은 45주차(M3)에 추가
+// 소자 기호는 components.js의 def.draw가 그림. 연결선과 신호 색상은 45주차(M3)에 추가
 window.LogicSim = window.LogicSim || {};
 
 (function (LS) {
@@ -11,7 +11,10 @@ window.LogicSim = window.LogicSim || {};
     stroke: '#13202E',
     text: '#13202E',
     muted: '#4A5563',
-    select: '#E8833A'
+    select: '#E8833A',
+    high: '#E8833A',     // HIGH(1) 신호
+    low: '#8A94A0',      // LOW(0) 신호
+    ledOff: '#E3E6EA'    // 꺼진 LED
   };
 
   function drawGrid(ctx, w, h) {
@@ -64,8 +67,10 @@ window.LogicSim = window.LogicSim || {};
 
   function drawComponent(ctx, comp, selected) {
     var def = LS.components.get(comp.type);
-    if (def.draw) def.draw(ctx, comp);
+    ctx.save();
+    if (def.draw) def.draw(ctx, comp, COLOR);
     else drawBox(ctx, comp, def);
+    ctx.restore();
 
     def.inputs.concat(def.outputs).forEach(function (p) {
       drawPort(ctx, comp.x + p.x, comp.y + p.y);
