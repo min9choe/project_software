@@ -26,6 +26,7 @@
   <script src="js/core/engine.js"></script>
   <script src="js/core/serialize.js"></script>
   <script src="js/core/truthtable.js"></script>
+  <script src="js/examples.js"></script>
   <script>
     // 의존성 없는 간단한 테스트 도구
     var results = [];
@@ -531,6 +532,81 @@
         var r = SZ.parse(cs[0]);
         assert(r.circuit === null && cs[1].test(r.error), cs[0] + ' → ' + r.error);
       });
+    });
+
+    // ---- 예제 회로 6종 (통합 테스트) ----
+    // 예제를 불러와 라벨로 소자를 찾는 도우미
+    function loadExample(name) {
+      var ex = LS.examples.filter(function (e) { return e.name === name; })[0];
+      assert(ex, '예제 없음: ' + name);
+      var r = SZ.fromData(ex.data);
+      assert(!r.error, r.error);
+      var c = {};
+      r.circuit.components.forEach(function (comp) {
+        if (comp.props.label) c[comp.props.label] = comp;
+        c[comp.type] = c[comp.type] || comp;
+      });
+      E.run(r.circuit);
+      return { ckt: r.circuit, c: c };
+    }
+    function ttRows(ckt) {
+      var tt = TT.generate(ckt);
+      assert(tt.ok, tt.reason);
+      return tt.rows.map(function (r) { return r.inputs.join('') + '→' + r.outputs.join(''); }).join(' ');
+    }
+    test('예제', '예제 6종이 모두 형식 검사를 통과하고 소자가 겹치지 않음', function () {
+      assertEq(LS.examples.length, 6, '예제 수');
+      LS.examples.forEach(function (ex) {
+        var r = SZ.fromData(ex.data);
+        assert(!r.error, ex.name + ': ' + r.error);
+        var comps = r.circuit.components;
+        for (var i = 0; i < comps.length; i++) {
+          for (var j = i + 1; j < comps.length; j++) {
+            var a = comps[i], b = comps[j], da = LS.components.get(a.type), db = LS.components.get(b.type);
+            var overlap = a.x < b.x + db.width && b.x < a.x + da.width && a.y < b.y + db.height && b.y < a.y + da.height;
+            assert(!overlap, ex.name + ': ' + a.id + '와 ' + b.id + ' 겹침');
+          }
+        }
+        assert(E.run(r.circuit).stable, ex.name + ' 발진');
+      });
+    });
+    test('예제', '반가산기 진리표 (입력 AB → 출력 C S)', function () {
+      assertEq(ttRows(loadExample('반가산기').ckt), '00→00 01→01 10→01 11→10');
+    });
+    test('예제', '전가산기 진리표 (입력 A B Cin → 출력 Cout S)', function () {
+      assertEq(ttRows(loadExample('전가산기').ckt), '000→00 001→01 010→01 011→10 100→01 101→10 110→10 111→11');
+    });
+    test('예제', '2:1 MUX 진리표 (입력 I0 I1 S → 출력 Y)', function () {
+      // S=0이면 I0, S=1이면 I1
+      assertEq(ttRows(loadExample('2:1 멀티플렉서').ckt), '000→0 001→0 010→0 011→1 100→1 101→0 110→1 111→1');
+    });
+    test('예제', 'SR 래치: 셋 → 유지 → 리셋 → 유지', function () {
+      var t = loadExample('SR 래치 (NOR)');
+      function set(s, r) {
+        t.c.S.props.value = s; t.c.R.props.value = r;
+        assert(E.run(t.ckt).stable, '발진');
+        return '' + t.c.Q.state.inputs['in'] + t.c.Qn.state.inputs['in'];
+      }
+      assertEq(set(1, 0), '10', '셋'); assertEq(set(0, 0), '10', '유지');
+      assertEq(set(0, 1), '01', '리셋'); assertEq(set(0, 0), '01', '유지');
+    });
+    test('예제', '2비트 카운터: 한 단계씩 00→01→10→11→00, EN=0이면 멈춤', function () {
+      var t = loadExample('2비트 카운터 (JK)');
+      function cnt() { return '' + t.c.Q1.state.inputs['in'] + t.c.Q0.state.inputs['in']; }
+      var seq = [cnt()];
+      for (var i = 0; i < 4; i++) { E.step(t.ckt); seq.push(cnt()); }
+      assertEq(seq.join('→'), '00→01→10→11→00');
+      E.step(t.ckt);
+      t.c.EN.props.value = 0; E.run(t.ckt);
+      E.step(t.ckt); E.step(t.ckt);
+      assertEq(cnt(), '01', 'EN=0');
+    });
+    test('예제', 'D 플립플롭 예제: 클록 상승 에지에서 Q ← D', function () {
+      var t = loadExample('D 플립플롭 동작');
+      t.c.D.props.value = 1; E.run(t.ckt);
+      assertEq(t.c.Q.state.inputs['in'], 0, '에지 전');
+      E.step(t.ckt);
+      assertEq('' + t.c.Q.state.inputs['in'] + t.c.Qn.state.inputs['in'], '10', '에지 후');
     });
 
     // ---- 결과 표시 ----
