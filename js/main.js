@@ -4,6 +4,9 @@ window.LogicSim = window.LogicSim || {};
 (function (LS) {
   var noticeTimer = null;
   var STORAGE_KEY = 'logicsim.circuit'; // 자동 저장 키
+  var TICK_MS = 20;                     // 클록 타이머 간격
+  var clockTimer = null;
+  var lastTick = 0;
 
   var app = {
     circuit: LS.circuit.createCircuit(),
@@ -14,6 +17,7 @@ window.LogicSim = window.LogicSim || {};
     wiring: null,          // 배선 중인 임시 선
     message: '',           // 상태 표시줄 안내 문구
     sim: { stable: true, iterations: 0 }, // 마지막 시뮬레이션 결과
+    clockRunning: false,   // 클록 실행 중인지
     canvas: null,
     ctx: null,
     width: 0,
@@ -57,6 +61,29 @@ window.LogicSim = window.LogicSim || {};
       LS.editor.reset(app);
       app.changed();
     },
+    // 클록 실행 / 일시정지
+    toggleClock: function () {
+      if (app.clockRunning) {
+        clearInterval(clockTimer);
+        app.clockRunning = false;
+      } else {
+        lastTick = Date.now();
+        clockTimer = setInterval(onTick, TICK_MS);
+        app.clockRunning = true;
+      }
+      LS.panels.updateClockButtons(app);
+      LS.panels.updateStatus(app, document.getElementById('status'));
+    },
+    // 한 단계 진행: 상승 에지 한 번
+    stepClock: function () {
+      app.sim = LS.engine.step(app.circuit);
+      app.refresh();
+    },
+    // 플립플롭과 클록 상태 초기화
+    resetState: function () {
+      app.sim = LS.engine.reset(app.circuit);
+      app.refresh();
+    },
     // 상태 표시줄에 잠깐 안내 문구 표시
     notice: function (text) {
       app.message = text;
@@ -68,6 +95,18 @@ window.LogicSim = window.LogicSim || {};
       }, 3000);
     }
   };
+
+  // 클록 타이머: 지난 시간만큼 클록을 진행하고, 바뀌었으면 다시 그림
+  function onTick() {
+    var now = Date.now();
+    var result = LS.engine.tick(app.circuit, now - lastTick);
+    lastTick = now;
+    if (result) {
+      app.sim = result;
+      app.redraw();
+      LS.panels.updateStatus(app, document.getElementById('status'));
+    }
+  }
 
   // 캔버스 크기를 작업 영역에 맞추고 고해상도 화면 대응
   function resize() {

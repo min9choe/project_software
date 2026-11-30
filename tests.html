@@ -334,6 +334,101 @@
       assert(r.stable && r.iterations < t.ckt.components.length * 2 + 10, '반복 ' + r.iterations);
     });
 
+    // ---- 순차회로 (M2 플립플롭, M4 상승 에지) ----
+    function clk(t, name, v) { t.c[name].props.value = v; return E.run(t.ckt); }
+    function q(t, name) { return t.c[name].state.outputs.Q; }
+    test('순차', 'D 플립플롭: 초기 Q=0, Qn=1', function () {
+      var t = build({ F: 'D_FF' }, []);
+      E.run(t.ckt);
+      assertEq(t.c.F.state.outputs.Q, 0); assertEq(t.c.F.state.outputs.Qn, 1);
+    });
+    test('순차', 'D 플립플롭: 상승 에지에서만 Q ← D', function () {
+      var t = build({ D: 'INPUT', K: 'INPUT', F: 'D_FF' }, [['D.out', 'F.D'], ['K.out', 'F.CLK']]);
+      E.run(t.ckt);
+      t.c.D.props.value = 1; E.run(t.ckt);
+      assertEq(q(t, 'F'), 0, 'CLK 변화 없이 D만 바뀜');
+      clk(t, 'K', 1);
+      assertEq(q(t, 'F'), 1, '상승 에지 후');
+      assertEq(t.c.F.state.outputs.Qn, 0, 'Qn');
+      t.c.D.props.value = 0; E.run(t.ckt);
+      assertEq(q(t, 'F'), 1, 'CLK=1 유지 중 D 변화');
+      clk(t, 'K', 0);
+      assertEq(q(t, 'F'), 1, '하강 에지');
+      clk(t, 'K', 1);
+      assertEq(q(t, 'F'), 0, '다음 상승 에지');
+    });
+    test('순차', 'JK 플립플롭: 00 유지, 10 셋, 01 리셋, 11 토글', function () {
+      var t = build({ J: 'INPUT', K: 'INPUT', C: 'INPUT', F: 'JK_FF' }, [['J.out', 'F.J'], ['K.out', 'F.K'], ['C.out', 'F.CLK']]);
+      E.run(t.ckt);
+      function pulse(j, k) {
+        t.c.J.props.value = j; t.c.K.props.value = k;
+        clk(t, 'C', 0); clk(t, 'C', 1);
+        return q(t, 'F');
+      }
+      assertEq(pulse(0, 0), 0, '00 유지(0)');
+      assertEq(pulse(1, 0), 1, '10 셋');
+      assertEq(pulse(0, 0), 1, '00 유지(1)');
+      assertEq(pulse(0, 1), 0, '01 리셋');
+      assertEq(pulse(1, 1), 1, '11 토글 0→1');
+      assertEq(pulse(1, 1), 0, '11 토글 1→0');
+    });
+    test('순차', '에지 직전 값으로 샘플링: D 2개 시프트 레지스터', function () {
+      // F1.D = 입력, F2.D = F1.Q. 한 클록에 한 칸씩만 이동해야 함
+      var t = build({ D: 'INPUT', CK: 'CLOCK', F1: 'D_FF', F2: 'D_FF' },
+        [['D.out', 'F1.D'], ['F1.Q', 'F2.D'], ['CK.out', 'F1.CLK'], ['CK.out', 'F2.CLK']]);
+      E.run(t.ckt);
+      t.c.D.props.value = 1;
+      E.step(t.ckt);
+      assertEq('' + q(t, 'F1') + q(t, 'F2'), '10', '1번째 클록');
+      t.c.D.props.value = 0;
+      E.step(t.ckt);
+      assertEq('' + q(t, 'F1') + q(t, 'F2'), '01', '2번째 클록');
+    });
+    function jkCounter() {
+      // 동기식 2비트 카운터: F0.J=K=1, F1.J=K=F0.Q
+      var t = build({ H: 'INPUT', CK: 'CLOCK', F0: 'JK_FF', F1: 'JK_FF', Q0: 'OUTPUT', Q1: 'OUTPUT' },
+        [['H.out', 'F0.J'], ['H.out', 'F0.K'], ['F0.Q', 'F1.J'], ['F0.Q', 'F1.K'],
+         ['CK.out', 'F0.CLK'], ['CK.out', 'F1.CLK'], ['F0.Q', 'Q0.in'], ['F1.Q', 'Q1.in']]);
+      t.c.H.props.value = 1;
+      E.run(t.ckt);
+      return t;
+    }
+    function count(t) { return '' + t.c.Q1.state.inputs['in'] + t.c.Q0.state.inputs['in']; }
+    test('순차', '2비트 카운터(JK): 00→01→10→11→00', function () {
+      var t = jkCounter();
+      var seq = [count(t)];
+      for (var i = 0; i < 4; i++) { E.step(t.ckt); seq.push(count(t)); }
+      assertEq(seq.join('→'), '00→01→10→11→00');
+    });
+    test('순차', '2비트 카운터(D): D0=Qn0, D1=Q1⊕Q0', function () {
+      var t = build({ CK: 'CLOCK', F0: 'D_FF', F1: 'D_FF', X: 'XOR', Q0: 'OUTPUT', Q1: 'OUTPUT' },
+        [['F0.Qn', 'F0.D'], ['F1.Q', 'X.in0'], ['F0.Q', 'X.in1'], ['X.out', 'F1.D'],
+         ['CK.out', 'F0.CLK'], ['CK.out', 'F1.CLK'], ['F0.Q', 'Q0.in'], ['F1.Q', 'Q1.in']]);
+      E.run(t.ckt);
+      var seq = [count(t)];
+      for (var i = 0; i < 4; i++) { E.step(t.ckt); seq.push(count(t)); }
+      assertEq(seq.join('→'), '00→01→10→11→00');
+    });
+    test('순차', '클록 tick: 반주기(period/2)마다 레벨 전환', function () {
+      var t = jkCounter();
+      t.c.CK.props.period = 1000;
+      assertEq(E.tick(t.ckt, 499), null, '반주기 전에는 변화 없음');
+      assert(E.tick(t.ckt, 1) !== null, '반주기');
+      assertEq(t.c.CK.state.level, 1, '클록 1');
+      assertEq(count(t), '01', '상승 에지에서 카운트');
+      E.tick(t.ckt, 500);
+      assertEq(t.c.CK.state.level, 0, '클록 0');
+      assertEq(count(t), '01', '하강 에지에서는 그대로');
+    });
+    test('순차', '초기화하면 Q=0', function () {
+      var t = jkCounter();
+      E.step(t.ckt); E.step(t.ckt); E.step(t.ckt);
+      assertEq(count(t), '11');
+      E.reset(t.ckt);
+      assertEq(count(t), '00');
+      assertEq(t.c.CK.state.level, 0, '클록');
+    });
+
     // ---- M5 진리표 ----
     var TT = LS.truthtable;
     test('M5', '전가산기 진리표 8행이 정확함 (입력 A, B, Cin 라벨 순)', function () {
