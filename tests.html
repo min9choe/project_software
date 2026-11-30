@@ -168,6 +168,84 @@
       assertEq(C.hitTestComponent(ckt, 150, 130).id, a.id, '맨 앞으로 옮긴 뒤');
     });
 
+    // ---- M3 배선 ----
+    function out(id, port) { return { comp: id, port: port || 'out' }; }
+    test('M3', '출력 → 입력 연결', function () {
+      var ckt = C.createCircuit();
+      var a = C.addComponent(ckt, 'INPUT', 0, 0);
+      var g = C.addComponent(ckt, 'NOT', 100, 0);
+      var w = C.addWire(ckt, out(a.id), { comp: g.id, port: 'in0' });
+      assertEq(w.id, 'w1');
+      assertEq(ckt.wires.length, 1);
+    });
+    test('M3', '입력 포트에 다시 연결하면 기존 연결선을 교체', function () {
+      var ckt = C.createCircuit();
+      var a = C.addComponent(ckt, 'INPUT', 0, 0);
+      var b = C.addComponent(ckt, 'INPUT', 0, 60);
+      var g = C.addComponent(ckt, 'AND', 100, 0);
+      C.addWire(ckt, out(a.id), { comp: g.id, port: 'in0' });
+      C.addWire(ckt, out(b.id), { comp: g.id, port: 'in0' });
+      assertEq(ckt.wires.length, 1, '연결선 수');
+      assertEq(ckt.wires[0].from.comp, b.id, '새 연결선이 남음');
+    });
+    test('M3', '출력 하나를 여러 입력에 연결(fan-out)', function () {
+      var ckt = C.createCircuit();
+      var a = C.addComponent(ckt, 'INPUT', 0, 0);
+      var g = C.addComponent(ckt, 'AND', 100, 0);
+      C.addWire(ckt, out(a.id), { comp: g.id, port: 'in0' });
+      C.addWire(ckt, out(a.id), { comp: g.id, port: 'in1' });
+      assertEq(ckt.wires.length, 2);
+    });
+    test('M3', '출력끼리, 입력끼리 연결하면 오류', function () {
+      var ckt = C.createCircuit();
+      var a = C.addComponent(ckt, 'INPUT', 0, 0);
+      var b = C.addComponent(ckt, 'INPUT', 0, 60);
+      var g = C.addComponent(ckt, 'AND', 100, 0);
+      var y = C.addComponent(ckt, 'OUTPUT', 200, 0);
+      var e1 = C.checkWire(ckt, out(a.id), out(b.id));
+      var e2 = C.checkWire(ckt, { comp: g.id, port: 'in0' }, { comp: y.id, port: 'in' });
+      assert(e1 && e2, '오류 문구가 없음');
+      var threw = false;
+      try { C.addWire(ckt, out(a.id), out(b.id)); } catch (e) { threw = true; }
+      assert(threw, '오류가 나지 않음');
+      assertEq(ckt.wires.length, 0);
+    });
+    test('M3', '입력 포트부터 눌러도 방향을 맞춰 연결', function () {
+      var ckt = C.createCircuit();
+      var a = C.addComponent(ckt, 'INPUT', 0, 0);
+      var y = C.addComponent(ckt, 'OUTPUT', 200, 0);
+      var w = C.connectPorts(ckt, { comp: y.id, port: 'in' }, out(a.id));
+      assertEq(w.from.comp, a.id); assertEq(w.to.comp, y.id);
+    });
+    test('M3', '연결선 삭제', function () {
+      var ckt = C.createCircuit();
+      var a = C.addComponent(ckt, 'INPUT', 0, 0);
+      var y = C.addComponent(ckt, 'OUTPUT', 200, 0);
+      var w = C.addWire(ckt, out(a.id), { comp: y.id, port: 'in' });
+      assert(C.removeWire(ckt, w.id), '삭제 실패');
+      assertEq(ckt.wires.length, 0);
+      assert(!C.removeWire(ckt, 'w99'), '없는 연결선');
+    });
+    test('M3', '직교 경로: 정방향은 수평·수직·수평, 모든 선분이 수평 또는 수직', function () {
+      var pts = C.wirePath({ x: 40, y: 20 }, { x: 140, y: 80 });
+      assertEq(pts.length, 4);
+      [C.wirePath({ x: 40, y: 20 }, { x: 140, y: 80 }), C.wirePath({ x: 200, y: 20 }, { x: 100, y: 80 })].forEach(function (p) {
+        for (var i = 0; i + 1 < p.length; i++) {
+          assert(p[i].x === p[i + 1].x || p[i].y === p[i + 1].y, '대각선 선분');
+        }
+      });
+    });
+    test('M3', '클릭 위치의 포트와 연결선 찾기', function () {
+      var ckt = C.createCircuit();
+      var a = C.addComponent(ckt, 'INPUT', 0, 0);      // out 포트 (40, 20)
+      var y = C.addComponent(ckt, 'OUTPUT', 200, 0);   // in 포트 (200, 20)
+      var w = C.addWire(ckt, out(a.id), { comp: y.id, port: 'in' });
+      var p = C.hitTestPort(ckt, 42, 18);
+      assertEq(p.comp, a.id); assertEq(p.dir, 'out');
+      assertEq(C.hitTestWire(ckt, 120, 22).id, w.id, '선 위');
+      assertEq(C.hitTestWire(ckt, 120, 40), null, '선에서 먼 곳');
+    });
+
     // ---- 결과 표시 ----
     var tbody = document.getElementById('results');
     var pass = 0;

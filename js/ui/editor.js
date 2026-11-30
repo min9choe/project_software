@@ -1,9 +1,13 @@
-// M1 편집기: 마우스/키보드 처리 (배치, 선택, 드래그 이동, 삭제)
+// M1 편집기 + M3 배선 UI: 마우스/키보드 처리
+//  - 소자: 배치, 선택, 드래그 이동, 삭제, 입력 스위치 클릭 토글
+//  - 배선: 포트에서 끌어서 다른 포트에 놓거나, 포트 클릭 → 다른 포트 클릭
+//  - 연결선: 클릭해 선택, Delete로 삭제
 window.LogicSim = window.LogicSim || {};
 
 (function (LS) {
   var DRAG_THRESHOLD = 3; // 이 거리(px)보다 적게 움직이면 클릭으로 봄
-  var drag = null;        // { id, dx, dy, startX, startY, moved }
+  var drag = null;        // 소자 끌기: { id, dx, dy, startX, startY, moved }
+  var wiring = null;      // 배선 중: { from: {comp, port, dir}, x, y, startX, startY, moved }
 
   // 마우스 이벤트 좌표 → 캔버스 좌표
   function canvasPoint(canvas, e) {
@@ -20,6 +24,11 @@ window.LogicSim = window.LogicSim || {};
     return { x: Math.min(Math.max(0, x), maxX), y: Math.min(Math.max(0, y), maxY) };
   }
 
+  function select(app, compId, wireId) {
+    app.selectedId = compId || null;
+    app.selectedWireId = wireId || null;
+  }
+
   // (x, y)에 소자를 놓고 선택. 같은 자리에 이미 있으면 대각선으로 비켜 놓음
   function placeComponent(app, type, x, y) {
     var circuit = app.circuit;
@@ -31,7 +40,7 @@ window.LogicSim = window.LogicSim || {};
       p = clampPosition(app, type, p.x + LS.GRID * 2, p.y + LS.GRID * 2);
     }
     var comp = LS.circuit.addComponent(circuit, type, p.x, p.y);
-    app.selectedId = comp.id;
+    select(app, comp.id);
     app.changed();
     return comp;
   }
@@ -42,33 +51,96 @@ window.LogicSim = window.LogicSim || {};
     return placeComponent(app, type, app.width / 2 - def.width / 2, app.height / 2 - def.height / 2);
   }
 
+  // 선택한 소자 또는 연결선 삭제
   function deleteSelected(app) {
-    if (!app.selectedId) return;
-    LS.circuit.removeComponent(app.circuit, app.selectedId);
-    app.selectedId = null;
+    if (app.selectedId) {
+      LS.circuit.removeComponent(app.circuit, app.selectedId);
+    } else if (app.selectedWireId) {
+      LS.circuit.removeWire(app.circuit, app.selectedWireId);
+    } else {
+      return;
+    }
+    select(app, null);
     app.changed();
+  }
+
+  function toggleInput(app, comp) {
+    comp.props.value = comp.props.value ? 0 : 1;
+    app.changed();
+  }
+
+  // 배선 끝내기: 놓은 곳이 포트면 연결 시도
+  function finishWiring(app, target) {
+    var from = wiring.from;
+    wiring = null;
+    app.wiring = null;
+    if (!target || (target.comp === from.comp && target.port === from.port)) {
+      app.refresh();
+      return;
+    }
+    try {
+      var w = LS.circuit.connectPorts(app.circuit, from, target);
+      select(app, null, w.id);
+      app.changed();
+    } catch (err) {
+      app.notice(err.message);
+      app.refresh();
+    }
   }
 
   function onMouseDown(app, e) {
     if (e.button !== 0) return;
     var p = canvasPoint(app.canvas, e);
+    app.canvas.focus();
+
+    // 클릭-클릭 방식으로 배선 중이면 두 번째 클릭에서 끝냄
+    if (wiring) {
+      finishWiring(app, LS.circuit.hitTestPort(app.circuit, p.x, p.y));
+      return;
+    }
+
+    var port = LS.circuit.hitTestPort(app.circuit, p.x, p.y);
+    if (port) {
+      wiring = { from: port, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: false };
+      app.wiring = wiring;
+      select(app, null);
+      app.refresh();
+      return;
+    }
+
     var hit = LS.circuit.hitTestComponent(app.circuit, p.x, p.y);
     if (hit) {
-      app.selectedId = hit.id;
+      select(app, hit.id);
       LS.circuit.bringToFront(app.circuit, hit.id);
       drag = { id: hit.id, dx: p.x - hit.x, dy: p.y - hit.y, startX: p.x, startY: p.y, moved: false };
-    } else {
-      app.selectedId = null;
+      app.refresh();
+      return;
     }
-    app.canvas.focus();
+
+    var w = LS.circuit.hitTestWire(app.circuit, p.x, p.y);
+    select(app, null, w ? w.id : null);
     app.refresh();
   }
 
   function onMouseMove(app, e) {
     var p = canvasPoint(app.canvas, e);
+    if (wiring) {
+      wiring.x = p.x;
+      wiring.y = p.y;
+      if (Math.abs(p.x - wiring.startX) + Math.abs(p.y - wiring.startY) >= DRAG_THRESHOLD) wiring.moved = true;
+      app.hoverPort = LS.circuit.hitTestPort(app.circuit, p.x, p.y);
+      app.redraw();
+      return;
+    }
     if (!drag) {
-      var hit = LS.circuit.hitTestComponent(app.circuit, p.x, p.y);
-      app.canvas.style.cursor = hit ? 'move' : 'default';
+      if (e.target !== app.canvas) return;
+      var port = LS.circuit.hitTestPort(app.circuit, p.x, p.y);
+      var hit = port ? null : LS.circuit.hitTestComponent(app.circuit, p.x, p.y);
+      var wire = (port || hit) ? null : LS.circuit.hitTestWire(app.circuit, p.x, p.y);
+      app.canvas.style.cursor = port ? 'crosshair' : hit ? (hit.type === 'INPUT' ? 'pointer' : 'move') : wire ? 'pointer' : 'default';
+      var old = app.hoverPort;
+      app.hoverPort = port;
+      if ((old && old.comp + old.port) !== (port && port.comp + port.port)) app.redraw();
       return;
     }
     if (!drag.moved && Math.abs(p.x - drag.startX) + Math.abs(p.y - drag.startY) < DRAG_THRESHOLD) return;
@@ -79,8 +151,20 @@ window.LogicSim = window.LogicSim || {};
     app.refresh();
   }
 
-  function onMouseUp(app) {
-    if (drag && drag.moved) app.changed();
+  function onMouseUp(app, e) {
+    if (wiring) {
+      // 끌어서 놓은 경우에만 여기서 끝냄. 제자리 클릭이면 다음 클릭을 기다림
+      if (wiring.moved) {
+        var p = canvasPoint(app.canvas, e);
+        finishWiring(app, LS.circuit.hitTestPort(app.circuit, p.x, p.y));
+      }
+      return;
+    }
+    if (drag) {
+      var comp = LS.circuit.findComponent(app.circuit, drag.id);
+      if (drag.moved) app.changed();
+      else if (comp && comp.type === 'INPUT') toggleInput(app, comp); // 끌지 않고 클릭하면 0/1 토글
+    }
     drag = null;
   }
 
@@ -92,7 +176,9 @@ window.LogicSim = window.LogicSim || {};
       e.preventDefault();
       deleteSelected(app);
     } else if (e.key === 'Escape') {
-      app.selectedId = null;
+      wiring = null;
+      app.wiring = null;
+      select(app, null);
       app.refresh();
     }
   }
@@ -101,7 +187,7 @@ window.LogicSim = window.LogicSim || {};
     var canvas = app.canvas;
     canvas.addEventListener('mousedown', function (e) { onMouseDown(app, e); });
     window.addEventListener('mousemove', function (e) { onMouseMove(app, e); });
-    window.addEventListener('mouseup', function () { onMouseUp(app); });
+    window.addEventListener('mouseup', function (e) { onMouseUp(app, e); });
     document.addEventListener('keydown', function (e) { onKeyDown(app, e); });
 
     // 팔레트에서 끌어다 놓기
@@ -116,5 +202,16 @@ window.LogicSim = window.LogicSim || {};
     });
   }
 
-  LS.editor = { init: init, placeAtCenter: placeAtCenter, deleteSelected: deleteSelected };
+  // 새 회로나 불러오기 때 진행 중인 조작을 취소
+  function reset(app) {
+    drag = null;
+    wiring = null;
+    app.wiring = null;
+    app.hoverPort = null;
+  }
+
+  LS.editor = {
+    init: init, reset: reset, placeAtCenter: placeAtCenter,
+    deleteSelected: deleteSelected, toggleInput: toggleInput
+  };
 })(window.LogicSim);

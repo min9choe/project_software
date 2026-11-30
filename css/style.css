@@ -141,3 +141,19 @@ button.danger {
   background: var(--panel);
   border-top: 1px solid var(--line);
 }
+
+.statusbar .status-msg {
+  margin-left: 16px;
+  color: var(--accent-text);
+  font-weight: bold;
+}
+button.small {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: #FFFFFF;
+  color: var(--dark);
+  font: inherit;
+  cursor: pointer;
+}
+button.small:hover { border-color: var(--accent); }

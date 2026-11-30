@@ -1,8 +1,10 @@
-// 회로 모델: 소자 추가·이동·삭제 (DOM 의존 없음)
-// 연결선 추가와 연결 규칙은 45주차(M3)에 추가
+// 회로 모델: 소자·연결선 추가·이동·삭제, 연결 규칙, 클릭 판정 (DOM 의존 없음)
 window.LogicSim = window.LogicSim || {};
 
 (function (LS) {
+  var PORT_HIT = 7;   // 포트 클릭 판정 반경(px)
+  var WIRE_HIT = 5;   // 연결선 클릭 판정 거리(px)
+
   function createCircuit() {
     return { version: 1, components: [], wires: [] };
   }
@@ -97,6 +99,139 @@ window.LogicSim = window.LogicSim || {};
     circuit.components.push(comp);
   }
 
+  // ================= M3 배선 =================
+
+  // 포트가 입력이면 'in', 출력이면 'out', 없으면 null
+  function portDir(comp, portName) {
+    var def = LS.components.get(comp.type);
+    if (!def) return null;
+    var i;
+    for (i = 0; i < def.inputs.length; i++) if (def.inputs[i].name === portName) return 'in';
+    for (i = 0; i < def.outputs.length; i++) if (def.outputs[i].name === portName) return 'out';
+    return null;
+  }
+
+  // 연결 규칙 검사. 문제가 없으면 null, 있으면 오류 문구
+  //  - from은 출력 포트, to는 입력 포트여야 함 (출력끼리, 입력끼리 연결 금지)
+  function checkWire(circuit, from, to) {
+    var a = findComponent(circuit, from.comp);
+    var b = findComponent(circuit, to.comp);
+    if (!a || !b) return '없는 소자입니다';
+    var da = portDir(a, from.port), db = portDir(b, to.port);
+    if (!da || !db) return '없는 포트입니다';
+    if (da === 'in' && db === 'in') return '입력끼리는 연결할 수 없습니다';
+    if (da === 'out' && db === 'out') return '출력끼리는 연결할 수 없습니다';
+    if (da !== 'out') return '출력 포트에서 입력 포트로 연결해야 합니다';
+    return null;
+  }
+
+  // 입력 포트에 들어오는 연결선 (없으면 null)
+  function wireInto(circuit, compId, port) {
+    for (var i = 0; i < circuit.wires.length; i++) {
+      var w = circuit.wires[i];
+      if (w.to.comp === compId && w.to.port === port) return w;
+    }
+    return null;
+  }
+
+  // 연결선 추가. 입력 포트에는 하나만 들어오므로 기존 연결선은 교체함
+  // 출력 포트는 여러 곳에 연결 가능(fan-out). 규칙 위반이면 오류를 던짐
+  function addWire(circuit, from, to) {
+    var err = checkWire(circuit, from, to);
+    if (err) throw new Error(err);
+    var old = wireInto(circuit, to.comp, to.port);
+    if (old) removeWire(circuit, old.id);
+    var w = {
+      id: newId(circuit.wires, 'w'),
+      from: { comp: from.comp, port: from.port },
+      to: { comp: to.comp, port: to.port }
+    };
+    circuit.wires.push(w);
+    return w;
+  }
+
+  // 사용자가 입력 포트부터 눌렀을 수도 있으므로 방향을 맞춰서 연결
+  function connectPorts(circuit, p1, p2) {
+    var c1 = findComponent(circuit, p1.comp);
+    if (c1 && portDir(c1, p1.port) === 'in') return addWire(circuit, p2, p1);
+    return addWire(circuit, p1, p2);
+  }
+
+  function findWire(circuit, id) {
+    for (var i = 0; i < circuit.wires.length; i++) {
+      if (circuit.wires[i].id === id) return circuit.wires[i];
+    }
+    return null;
+  }
+
+  function removeWire(circuit, id) {
+    var before = circuit.wires.length;
+    circuit.wires = circuit.wires.filter(function (w) { return w.id !== id; });
+    return before !== circuit.wires.length;
+  }
+
+  // 두 점 사이 직교 경로(꺾은선)의 점 목록
+  //  - 정방향(끝점이 오른쪽): 수평 → 수직 → 수평, 가운데에서 한 번 꺾음
+  //  - 역방향(되먹임 선): 출력에서 오른쪽으로 10px 나간 뒤 돌아서 입력 왼쪽 10px로 들어감
+  function wirePath(p1, p2) {
+    if (p1.y === p2.y && p2.x >= p1.x) return [p1, p2];
+    if (p2.x >= p1.x + 20) {
+      var mx = Math.round((p1.x + p2.x) / 2 / 10) * 10;
+      return [p1, { x: mx, y: p1.y }, { x: mx, y: p2.y }, p2];
+    }
+    var my = Math.round((p1.y + p2.y) / 2 / 10) * 10;
+    return [
+      p1, { x: p1.x + 10, y: p1.y }, { x: p1.x + 10, y: my },
+      { x: p2.x - 10, y: my }, { x: p2.x - 10, y: p2.y }, p2
+    ];
+  }
+
+  // 연결선의 화면 경로
+  function wirePoints(circuit, w) {
+    var a = findComponent(circuit, w.from.comp);
+    var b = findComponent(circuit, w.to.comp);
+    if (!a || !b) return [];
+    return wirePath(LS.components.portPosition(a, w.from.port), LS.components.portPosition(b, w.to.port));
+  }
+
+  // 점과 선분 사이 거리
+  function distToSegment(px, py, a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y;
+    var len2 = dx * dx + dy * dy;
+    var t = len2 === 0 ? 0 : ((px - a.x) * dx + (py - a.y) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    var cx = a.x + t * dx, cy = a.y + t * dy;
+    return Math.sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+  }
+
+  // (x, y) 가까이 지나가는 연결선. 나중에 그린 것 우선
+  function hitTestWire(circuit, x, y) {
+    for (var i = circuit.wires.length - 1; i >= 0; i--) {
+      var pts = wirePoints(circuit, circuit.wires[i]);
+      for (var k = 0; k + 1 < pts.length; k++) {
+        if (distToSegment(x, y, pts[k], pts[k + 1]) <= WIRE_HIT) return circuit.wires[i];
+      }
+    }
+    return null;
+  }
+
+  // (x, y) 가까이 있는 포트: { comp, port, dir } 또는 null
+  function hitTestPort(circuit, x, y) {
+    for (var i = circuit.components.length - 1; i >= 0; i--) {
+      var c = circuit.components[i];
+      var def = LS.components.get(c.type);
+      var ports = def.inputs.map(function (p) { return { p: p, dir: 'in' }; })
+        .concat(def.outputs.map(function (p) { return { p: p, dir: 'out' }; }));
+      for (var k = 0; k < ports.length; k++) {
+        var px = c.x + ports[k].p.x, py = c.y + ports[k].p.y;
+        if (Math.abs(x - px) <= PORT_HIT && Math.abs(y - py) <= PORT_HIT) {
+          return { comp: c.id, port: ports[k].p.name, dir: ports[k].dir };
+        }
+      }
+    }
+    return null;
+  }
+
   LS.circuit = {
     createCircuit: createCircuit,
     snap: snap,
@@ -106,6 +241,17 @@ window.LogicSim = window.LogicSim || {};
     moveComponent: moveComponent,
     removeComponent: removeComponent,
     hitTestComponent: hitTestComponent,
-    bringToFront: bringToFront
+    bringToFront: bringToFront,
+    portDir: portDir,
+    checkWire: checkWire,
+    wireInto: wireInto,
+    addWire: addWire,
+    connectPorts: connectPorts,
+    findWire: findWire,
+    removeWire: removeWire,
+    wirePath: wirePath,
+    wirePoints: wirePoints,
+    hitTestWire: hitTestWire,
+    hitTestPort: hitTestPort
   };
 })(window.LogicSim);
