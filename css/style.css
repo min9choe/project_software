@@ -165,3 +165,63 @@ button.small:hover { border-color: var(--accent); }
   color: #8A3A0C;
   font-weight: bold;
 }
+
+/* 툴바 구분선 */
+.toolbar .sep {
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background: #3A4A5C;
+}
+
+/* 진리표 창 */
+.modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(19, 32, 46, 0.45);
+  z-index: 10;
+}
+.modal[hidden] { display: none; }
+.modal-box {
+  min-width: 320px;
+  max-width: 90vw;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+  border-radius: 6px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+}
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.modal-head h2 { margin: 0; font-size: 16px; }
+.modal-body {
+  padding: 12px 16px 16px;
+  overflow: auto;
+}
+.modal-body .warn { color: #8A3A0C; font-weight: bold; }
+table.truth {
+  border-collapse: collapse;
+  margin: 8px 0 12px;
+  font-family: Consolas, monospace;
+  font-size: 14px;
+}
+table.truth th, table.truth td {
+  min-width: 40px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  text-align: center;
+}
+table.truth th { background: var(--dark); color: var(--light); font-family: "Malgun Gothic", sans-serif; }
+table.truth th.out { background: #2B3B4D; }
+table.truth .first { border-left: 3px solid var(--dark); }
+table.truth td.one { color: var(--accent-text); font-weight: bold; background: #FBE3CF; }
+table.truth tbody tr:nth-child(even) td:not(.one) { background: #F6F7F8; }

@@ -24,6 +24,8 @@
   <script src="js/core/components.js"></script>
   <script src="js/core/circuit.js"></script>
   <script src="js/core/engine.js"></script>
+  <script src="js/core/serialize.js"></script>
+  <script src="js/core/truthtable.js"></script>
   <script>
     // 의존성 없는 간단한 테스트 도구
     var results = [];
@@ -330,6 +332,110 @@
       var t = fullAdder();
       var r = E.run(t.ckt);
       assert(r.stable && r.iterations < t.ckt.components.length * 2 + 10, '반복 ' + r.iterations);
+    });
+
+    // ---- M5 진리표 ----
+    var TT = LS.truthtable;
+    test('M5', '전가산기 진리표 8행이 정확함 (입력 A, B, Cin 라벨 순)', function () {
+      var t = fullAdder();
+      var tt = TT.generate(t.ckt);
+      assert(tt.ok, tt.reason);
+      assertEq(tt.inputs.join(','), 'A,B,Cin', '입력 순서');
+      assertEq(tt.outputs.join(','), 'Co,S', '출력 순서');
+      assertEq(tt.rows.length, 8, '행 수');
+      tt.rows.forEach(function (r, n) {
+        var sum = r.inputs[0] + r.inputs[1] + r.inputs[2];
+        assertEq(r.inputs.join(''), ('00' + n.toString(2)).slice(-3), n + '행 입력');
+        assertEq(r.outputs.join(''), '' + (sum >> 1) + (sum & 1), n + '행 출력');
+      });
+    });
+    test('M5', '진리표를 만들어도 화면 회로의 입력값은 그대로', function () {
+      var t = halfAdder();
+      t.c.A.props.value = 1;
+      E.run(t.ckt);
+      TT.generate(t.ckt);
+      assertEq(t.c.A.props.value, 1, 'A');
+      assertEq(t.c.B.props.value, 0, 'B');
+      assertEq(t.c.S.state.inputs['in'], 1, '화면 S');
+    });
+    test('M5', '순차회로는 진리표 대상이 아님', function () {
+      var t = build({ A: 'INPUT', F: 'D_FF', Y: 'OUTPUT' }, [['A.out', 'F.D'], ['F.Q', 'Y.in']]);
+      var tt = TT.generate(t.ckt);
+      assert(!tt.ok && /순차회로/.test(tt.reason), tt.reason);
+    });
+    test('M5', '입력 7개 이상이면 안내 (최대 6개, 64행)', function () {
+      var comps = { Y: 'OUTPUT' };
+      'ABCDEFG'.split('').forEach(function (n) { comps[n] = 'INPUT'; });
+      var tt = TT.generate(build(comps, []).ckt);
+      assert(!tt.ok && /6개/.test(tt.reason), tt.reason);
+      delete comps.G;
+      var tt6 = TT.generate(build(comps, []).ckt);
+      assert(tt6.ok, tt6.reason);
+      assertEq(tt6.rows.length, 64);
+    });
+    test('M5', '발진하는 행은 null(X)로 표시', function () {
+      // A=1이면 NAND(A, 자기 출력)가 발진
+      var t = build({ A: 'INPUT', G: 'NAND', Y: 'OUTPUT' }, [['A.out', 'G.in0'], ['G.out', 'G.in1'], ['G.out', 'Y.in']]);
+      var tt = TT.generate(t.ckt);
+      assert(tt.ok && tt.unstable, '발진 표시 없음');
+      assertEq(tt.rows[0].outputs[0], 1, 'A=0');
+      assertEq(tt.rows[1].outputs[0], null, 'A=1');
+      assert(/X/.test(TT.toCSV(tt)), 'CSV에 X 없음');
+    });
+    test('M5', 'CSV 내보내기 형식', function () {
+      var csv = TT.toCSV(TT.generate(halfAdder().ckt));
+      assertEq(csv, 'A,B,C,S\r\n0,0,0,0\r\n0,1,0,1\r\n1,0,0,1\r\n1,1,1,0\r\n');
+    });
+
+    // ---- M6 저장·불러오기 ----
+    var SZ = LS.serialize;
+    test('M6', 'JSON 왕복: 저장 후 불러오면 같은 회로', function () {
+      var t = fullAdder();
+      t.c.A.props.value = 1;
+      E.run(t.ckt);                       // 실행 상태(state)가 있어도 저장에는 안 들어감
+      var text = SZ.stringify(t.ckt);
+      assert(text.indexOf('"state"') < 0, 'state가 저장됨');
+      var r = SZ.parse(text);
+      assert(!r.error, r.error);
+      assertEq(SZ.stringify(r.circuit), text, '다시 저장한 내용');
+      assertEq(r.circuit.components.length, 10);
+      assertEq(r.circuit.wires.length, 12);
+    });
+    test('M6', '불러온 회로도 같은 결과로 동작', function () {
+      var t = halfAdder();
+      t.c.A.props.value = 1; t.c.B.props.value = 1;
+      var r = SZ.parse(SZ.stringify(t.ckt));
+      E.run(r.circuit);
+      var leds = r.circuit.components.filter(function (c) { return c.type === 'OUTPUT'; })
+        .map(function (c) { return c.props.label + '=' + c.state.inputs['in']; }).join(' ');
+      assertEq(leds, 'S=0 C=1');
+    });
+    test('M6', '문서 예시 JSON(RECOMMAND.md 형식)을 읽음', function () {
+      var r = SZ.parse('{"version":1,"components":[' +
+        '{"id":"c1","type":"INPUT","x":100,"y":100,"props":{"label":"A","value":0}},' +
+        '{"id":"c2","type":"AND","x":240,"y":120,"props":{}},' +
+        '{"id":"c3","type":"OUTPUT","x":400,"y":120,"props":{"label":"Y"}}],' +
+        '"wires":[{"id":"w1","from":{"comp":"c1","port":"out"},"to":{"comp":"c2","port":"in0"}},' +
+        '{"id":"w2","from":{"comp":"c2","port":"out"},"to":{"comp":"c3","port":"in"}}]}');
+      assert(!r.error, r.error);
+      assertEq(C.addComponent(r.circuit, 'NOT', 0, 0).id, 'c4', '불러온 뒤 새 id');
+    });
+    test('M6', '잘못된 파일은 오류 문구로 안내', function () {
+      var cases = [
+        ['{abc', /JSON 문법/],
+        ['[1,2]', /형식이 아닙니다/],
+        ['{"version":2,"components":[],"wires":[]}', /버전/],
+        ['{"version":1,"components":[]}', /wires/],
+        ['{"version":1,"components":[{"id":"c1","type":"FOO","x":0,"y":0}],"wires":[]}', /알 수 없는 소자/],
+        ['{"version":1,"components":[{"id":"c1","type":"AND","x":0,"y":0},{"id":"c1","type":"OR","x":0,"y":0}],"wires":[]}', /중복/],
+        ['{"version":1,"components":[{"id":"c1","type":"AND","x":"a","y":0}],"wires":[]}', /숫자/],
+        ['{"version":1,"components":[{"id":"c1","type":"AND","x":0,"y":0}],"wires":[{"id":"w1","from":{"comp":"c9","port":"out"},"to":{"comp":"c1","port":"in0"}}]}', /없는 소자/],
+        ['{"version":1,"components":[{"id":"c1","type":"AND","x":0,"y":0}],"wires":[{"id":"w1","from":{"comp":"c1","port":"in0"},"to":{"comp":"c1","port":"in1"}}]}', /입력끼리/]
+      ];
+      cases.forEach(function (cs) {
+        var r = SZ.parse(cs[0]);
+        assert(r.circuit === null && cs[1].test(r.error), cs[0] + ' → ' + r.error);
+      });
     });
 
     // ---- 결과 표시 ----

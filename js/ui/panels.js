@@ -102,6 +102,7 @@ window.LogicSim = window.LogicSim || {};
       input.addEventListener('input', function () {
         comp.props.label = input.value;
         app.redraw();
+        app.save();
       });
       el.appendChild(row('라벨', input));
     }
@@ -136,15 +137,122 @@ window.LogicSim = window.LogicSim || {};
     }
   }
 
+  // ================= M5 진리표 창 =================
+  function openModal(title) {
+    document.getElementById('modal-title').textContent = title;
+    var body = document.getElementById('modal-body');
+    body.innerHTML = '';
+    document.getElementById('modal').hidden = false;
+    return body;
+  }
+
+  function closeModal() {
+    document.getElementById('modal').hidden = true;
+  }
+
+  function cell(tag, text, cls) {
+    var td = document.createElement(tag);
+    td.textContent = text;
+    if (cls) td.className = cls;
+    return td;
+  }
+
+  // 파일 내려받기 (Blob + <a download>)
+  function download(filename, text, mime) {
+    var blob = new Blob([text], { type: mime });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+
+  function showTruthTable(app) {
+    var body = openModal('진리표');
+    var t = LS.truthtable.generate(app.circuit);
+    if (!t.ok) {
+      body.appendChild(cell('p', t.reason, 'hint'));
+      return;
+    }
+    body.appendChild(cell('p', '입력 ' + t.inputs.length + '개 → ' + t.rows.length + '행. ' +
+      '회로 복사본으로 계산하므로 작업 화면의 입력값은 바뀌지 않습니다.', 'hint'));
+    if (t.unstable) body.appendChild(cell('p', '⚠ 발진하는 행은 X로 표시했습니다.', 'warn'));
+
+    var table = document.createElement('table');
+    table.className = 'truth';
+    var tr = document.createElement('tr');
+    t.inputs.forEach(function (n) { tr.appendChild(cell('th', n)); });
+    t.outputs.forEach(function (n, i) { tr.appendChild(cell('th', n, i === 0 ? 'out first' : 'out')); });
+    var thead = document.createElement('thead');
+    thead.appendChild(tr);
+    table.appendChild(thead);
+    var tbody = document.createElement('tbody');
+    t.rows.forEach(function (r) {
+      var row = document.createElement('tr');
+      r.inputs.forEach(function (v) { row.appendChild(cell('td', String(v))); });
+      r.outputs.forEach(function (v, i) {
+        var cls = 'out' + (i === 0 ? ' first' : '') + (v === 1 ? ' one' : '');
+        row.appendChild(cell('td', v === null ? 'X' : String(v), cls));
+      });
+      tbody.appendChild(row);
+    });
+    table.appendChild(tbody);
+    body.appendChild(table);
+
+    var csv = document.createElement('button');
+    csv.className = 'small';
+    csv.textContent = 'CSV로 내보내기';
+    csv.addEventListener('click', function () {
+      // 엑셀에서 한글이 깨지지 않도록 BOM을 붙임
+      download('truth_table.csv', '\ufeff' + LS.truthtable.toCSV(t), 'text/csv');
+    });
+    body.appendChild(csv);
+  }
+
+  // ================= 툴바 =================
   function initToolbar(app) {
     document.getElementById('btn-new').addEventListener('click', function () {
       if (app.circuit.components.length > 0 && !window.confirm('현재 회로를 지우고 새로 시작할까요?')) return;
-      app.circuit = LS.circuit.createCircuit();
-      app.selectedId = null;
-      app.selectedWireId = null;
-      LS.editor.reset(app);
-      app.changed();
+      app.setCircuit(LS.circuit.createCircuit());
     });
+
+    // M6 저장: circuit.json 내려받기
+    document.getElementById('btn-save').addEventListener('click', function () {
+      download('circuit.json', LS.serialize.stringify(app.circuit), 'application/json');
+      app.notice('circuit.json으로 저장했습니다.');
+    });
+
+    // M6 불러오기: 파일 선택 → 형식 검사 → 오류면 안내
+    var fileInput = document.getElementById('file-open');
+    document.getElementById('btn-open').addEventListener('click', function () {
+      fileInput.value = '';
+      fileInput.click();
+    });
+    fileInput.addEventListener('change', function () {
+      var file = fileInput.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var result = LS.serialize.parse(reader.result);
+        if (result.error) {
+          window.alert('회로를 불러오지 못했습니다.\n' + result.error);
+          return;
+        }
+        app.setCircuit(result.circuit);
+        app.notice(file.name + '을(를) 불러왔습니다.');
+      };
+      reader.onerror = function () { window.alert('파일을 읽지 못했습니다.'); };
+      reader.readAsText(file, 'utf-8');
+    });
+
+    document.getElementById('btn-truth').addEventListener('click', function () { showTruthTable(app); });
+    document.getElementById('modal-close').addEventListener('click', closeModal);
+    document.getElementById('modal').addEventListener('mousedown', function (e) {
+      if (e.target.id === 'modal') closeModal(); // 바깥 클릭
+    });
+
     var showValues = document.getElementById('chk-values');
     showValues.addEventListener('change', function () {
       app.showValues = showValues.checked;
@@ -156,6 +264,8 @@ window.LogicSim = window.LogicSim || {};
     buildPalette: buildPalette,
     updateProperties: updateProperties,
     updateStatus: updateStatus,
-    initToolbar: initToolbar
+    initToolbar: initToolbar,
+    showTruthTable: showTruthTable,
+    closeModal: closeModal
   };
 })(window.LogicSim);
