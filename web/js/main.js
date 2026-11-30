@@ -3,6 +3,7 @@ window.LogicSim = window.LogicSim || {};
 
 (function (LS) {
   var noticeTimer = null;
+  var STORAGE_KEY = 'logicsim.circuit'; // 자동 저장 키
 
   var app = {
     circuit: LS.circuit.createCircuit(),
@@ -36,10 +37,25 @@ window.LogicSim = window.LogicSim || {};
     simulate: function () {
       app.sim = LS.engine.run(app.circuit);
     },
-    // 회로 내용이 바뀌었을 때: 다시 계산 → 화면 갱신
+    // 회로 내용이 바뀌었을 때: 다시 계산 → 자동 저장 → 화면 갱신
     changed: function () {
       app.simulate();
+      app.save();
       app.refresh();
+    },
+    // M6 자동 저장 (브라우저 localStorage). 막혀 있으면 조용히 넘어감
+    save: function () {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, LS.serialize.stringify(app.circuit));
+      } catch (e) { /* 사생활 보호 모드 등 */ }
+    },
+    // 새 회로, 불러오기, 예제에서 회로 교체
+    setCircuit: function (circuit) {
+      app.circuit = circuit;
+      app.selectedId = null;
+      app.selectedWireId = null;
+      LS.editor.reset(app);
+      app.changed();
     },
     // 상태 표시줄에 잠깐 안내 문구 표시
     notice: function (text) {
@@ -67,12 +83,23 @@ window.LogicSim = window.LogicSim || {};
     app.redraw();
   }
 
+  // 마지막 자동 저장 회로 복원
+  function restore() {
+    try {
+      var text = window.localStorage.getItem(STORAGE_KEY);
+      if (!text) return;
+      var result = LS.serialize.parse(text);
+      if (result.circuit) app.circuit = result.circuit;
+    } catch (e) { /* 저장소를 못 쓰면 빈 회로로 시작 */ }
+  }
+
   function start() {
     app.canvas = document.getElementById('workspace');
     app.ctx = app.canvas.getContext('2d');
     LS.panels.buildPalette(app, document.getElementById('palette'));
     LS.panels.initToolbar(app);
     LS.editor.init(app);
+    restore();
     window.addEventListener('resize', resize);
     resize();
     app.changed();

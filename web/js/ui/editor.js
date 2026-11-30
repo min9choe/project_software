@@ -176,6 +176,7 @@ window.LogicSim = window.LogicSim || {};
       e.preventDefault();
       deleteSelected(app);
     } else if (e.key === 'Escape') {
+      LS.panels.closeModal();
       wiring = null;
       app.wiring = null;
       select(app, null);

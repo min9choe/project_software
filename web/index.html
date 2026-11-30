@@ -9,13 +9,15 @@
 <body>
   <header class="toolbar">
     <span class="app-title">논리회로 시뮬레이터</span>
-    <button id="btn-new">새 회로</button>
-    <!-- 아래 기능은 해당 주차에 구현 -->
-    <button disabled title="47주차(M6) 구현 예정">열기</button>
-    <button disabled title="47주차(M6) 구현 예정">저장</button>
-    <button disabled title="49주차 구현 예정">예제 ▾</button>
-    <button disabled title="47주차(M5) 구현 예정">진리표</button>
+    <button id="btn-new" title="빈 회로로 새로 시작">새 회로</button>
+    <button id="btn-open" title="JSON 파일에서 회로 불러오기">열기</button>
+    <button id="btn-save" title="회로를 circuit.json으로 내려받기">저장</button>
+    <input type="file" id="file-open" accept=".json,application/json" hidden>
+    <span class="sep"></span>
+    <button id="btn-truth" title="입력 조합 전체의 출력을 표로 보기">진리표</button>
+    <span class="sep"></span>
     <button disabled title="48주차 구현 예정">클록 ▶</button>
+    <span class="sep"></span>
     <label class="toggle" title="포트 옆에 신호 값 0/1을 글자로 표시"><input type="checkbox" id="chk-values" checked> 0/1 표시</label>
   </header>
 
@@ -32,10 +34,23 @@
 
   <footer id="status" class="statusbar"></footer>
 
+  <!-- 진리표 창 -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <h2 id="modal-title">진리표</h2>
+        <button id="modal-close" class="small" title="닫기 (Esc)">닫기</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
   <!-- 순서대로 불러옴 (ES 모듈을 쓰지 않아 file://에서도 실행됨) -->
   <script src="js/core/components.js"></script>
   <script src="js/core/circuit.js"></script>
   <script src="js/core/engine.js"></script>
+  <script src="js/core/serialize.js"></script>
+  <script src="js/core/truthtable.js"></script>
   <script src="js/ui/renderer.js"></script>
   <script src="js/ui/editor.js"></script>
   <script src="js/ui/panels.js"></script>
