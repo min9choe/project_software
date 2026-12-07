@@ -1,14 +1,4 @@
-# Office 임시 잠금 파일
-~$*
-
-# 보고서 생성 중 만드는 슬라이드 미리보기
-docs/reports/preview/
-
-# Python
-__pycache__/
-*.pyc
-
-# OS
-Thumbs.db
-Desktop.ini
-.DS_Store
+# 저장소에는 웹 앱 코드(web/)만 올림. 문서·보고서·도구는 로컬에만 둠
+/*
+!/web/
+!/.gitignore
