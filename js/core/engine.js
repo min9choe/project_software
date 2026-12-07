@@ -1,7 +1,6 @@
-// M4 시뮬레이션 엔진 (DOM 의존 없음)
-//  - 조합회로: 반복 완화(relaxation). 출력이 바뀌지 않을 때까지 모든 소자를 평가
-//  - 순차회로: CLK 입력의 상승 에지(0→1)에서 에지 직전 값으로 플립플롭 상태 갱신
-// 실행 중 값은 comp.state에 둠 (저장하지 않음)
+// 시뮬레이션 엔진 (M4)
+// 조합회로는 반복 완화(출력이 안 바뀔 때까지 반복), 순차회로는 CLK 상승 에지에서 갱신
+// 실행 중 값은 comp.state에 둠 (저장 안 함)
 //   state.inputs  {포트: 값}  마지막으로 읽은 입력값
 //   state.outputs {포트: 값}  출력값
 //   state.q       플립플롭 상태 (초기값 0)
@@ -10,7 +9,6 @@
 window.LogicSim = window.LogicSim || {};
 
 (function (LS) {
-  // 실행 상태가 없으면 초기값으로 만듦
   function ensureState(comp) {
     var def = LS.components.get(comp.type);
     if (!comp.state) comp.state = {};
@@ -24,7 +22,7 @@ window.LogicSim = window.LogicSim || {};
     if (comp.type === 'CLOCK' && s.level === undefined) { s.level = 0; s.elapsed = 0; }
   }
 
-  // 빠르게 찾기 위한 색인: id → 소자, "소자id.입력포트" → 연결선 출발지
+  // byId: id로 소자 찾기, driver: "소자id.입력포트"에 연결된 출력
   function buildIndex(circuit) {
     var byId = {}, driver = {};
     circuit.components.forEach(function (c) { byId[c.id] = c; });
@@ -32,7 +30,7 @@ window.LogicSim = window.LogicSim || {};
     return { byId: byId, driver: driver };
   }
 
-  // 소자의 입력값 읽기. 연결되지 않은 입력은 0
+  // 연결 안 된 입력은 0
   function readInputs(comp, def, idx) {
     var inp = {};
     def.inputs.forEach(function (p) {
@@ -43,8 +41,7 @@ window.LogicSim = window.LogicSim || {};
     return inp;
   }
 
-  // 조합 논리를 안정될 때까지 반복 계산
-  // 반환: { stable: 안정 여부, iterations: 반복 횟수 }
+  // 안정될 때까지 반복 계산 → { stable, iterations }
   function settle(circuit) {
     circuit.components.forEach(ensureState);
     var idx = buildIndex(circuit);
@@ -88,8 +85,7 @@ window.LogicSim = window.LogicSim || {};
       });
       if (fired.length === 0 || ++rounds > maxRounds) return result;
 
-      // 에지 직전 값(지금 안정된 입력값)을 모두 먼저 샘플링한 뒤 한꺼번에 갱신
-      // → 갱신 순서가 결과에 영향을 주지 않음
+      // 입력을 먼저 다 읽어 두고 한꺼번에 갱신해야 갱신 순서에 상관없이 결과가 같음
       var samples = fired.map(function (c) {
         var s = {};
         for (var k in c.state.inputs) s[k] = c.state.inputs[k];

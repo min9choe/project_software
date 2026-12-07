@@ -85,7 +85,8 @@ window.LogicSim = window.LogicSim || {};
       p.innerHTML = '소자나 연결선을 클릭하면 속성이 여기에 표시됩니다.<br><br>' +
         '· 배선: 포트(작은 원)에서 다른 포트로 끌거나, 두 포트를 차례로 클릭<br>' +
         '· 입력 스위치: 클릭하면 0/1 전환<br>' +
-        '· 삭제: Delete, 취소: Esc';
+        '· 삭제: Delete, 취소: Esc<br>' +
+        '· 자세한 사용 방법: 툴바의 도움말(F1)';
       el.appendChild(p);
       return;
     }
@@ -163,7 +164,7 @@ window.LogicSim = window.LogicSim || {};
     }
   }
 
-  // ================= M5 진리표 창 =================
+  // ----- 진리표 창 (M5) -----
   function openModal(title) {
     document.getElementById('modal-title').textContent = title;
     var body = document.getElementById('modal-body');
@@ -183,7 +184,7 @@ window.LogicSim = window.LogicSim || {};
     return td;
   }
 
-  // 파일 내려받기 (Blob + <a download>)
+  // Blob으로 파일 내려받기
   function download(filename, text, mime) {
     var blob = new Blob([text], { type: mime });
     var a = document.createElement('a');
@@ -237,20 +238,68 @@ window.LogicSim = window.LogicSim || {};
     body.appendChild(csv);
   }
 
-  // ================= 툴바 =================
+  // ----- 도움말 창 -----
+  var HELP = [
+    ['소자 놓기', [
+      '왼쪽 팔레트의 소자를 <b>클릭</b>하면 작업 영역 가운데에, <b>끌어다 놓으면</b> 놓은 자리에 배치됩니다.',
+      '소자를 끌면 이동합니다(20px 그리드에 맞춰짐). 클릭하면 선택되고 오른쪽에 속성이 보입니다.'
+    ]],
+    ['배선', [
+      '포트(소자 옆 작은 원)에서 다른 포트로 <b>끌어서 놓거나</b>, 두 포트를 <b>차례로 클릭</b>합니다.',
+      '출력 → 입력으로만 연결되며, 이미 연결된 입력에 다시 연결하면 새 선으로 바뀝니다.',
+      'HIGH(1) 신호는 주황색 굵은 선, LOW(0)는 회색 선으로 표시됩니다.'
+    ]],
+    ['시뮬레이션', [
+      '입력 스위치를 <b>클릭</b>하면 0/1이 바뀌고 회로가 즉시 다시 계산됩니다.',
+      '<b>진리표</b>: 입력(최대 6개)의 모든 조합에 대한 출력을 표로 보여 주고 CSV로 내보냅니다.',
+      '<b>▶ 클록 실행 / ⏭ 한 단계 / ↺ 초기화</b>: 클록과 D·JK 플립플롭(상승 에지) 회로를 동작시킵니다.',
+      '회로가 안정되지 않으면(발진) 상태 표시줄에 경고가 나옵니다.'
+    ]],
+    ['파일', [
+      '<b>저장</b>은 circuit.json을 내려받고, <b>열기</b>로 다시 불러옵니다. 작업 내용은 브라우저에 자동 저장됩니다.',
+      '<b>예제 열기</b>에서 반가산기, 전가산기, 2:1 MUX, SR 래치, 2비트 카운터, D 플립플롭 예제를 볼 수 있습니다.'
+    ]],
+    ['단축키', [
+      '<kbd>Delete</kbd> / <kbd>Backspace</kbd> 선택 삭제, <kbd>Esc</kbd> 선택·배선 취소, 창 닫기, <kbd>F1</kbd> 도움말'
+    ]]
+  ];
+
+  function showHelp() {
+    var body = openModal('사용 방법');
+    var box = document.createElement('div');
+    box.className = 'help';
+    HELP.forEach(function (sec) {
+      var h = document.createElement('h3');
+      h.textContent = sec[0];
+      box.appendChild(h);
+      var ul = document.createElement('ul');
+      sec[1].forEach(function (html) {
+        var li = document.createElement('li');
+        li.innerHTML = html; // 고정 문구만 넣음
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    });
+    var ver = document.createElement('p');
+    ver.className = 'ver';
+    ver.textContent = '웹 기반 디지털 논리회로 시뮬레이터 · 2026 졸업작품 · 최민규(2025106833)';
+    box.appendChild(ver);
+    body.appendChild(box);
+  }
+
+  // ----- 툴바 -----
   function initToolbar(app) {
     document.getElementById('btn-new').addEventListener('click', function () {
       if (app.circuit.components.length > 0 && !window.confirm('현재 회로를 지우고 새로 시작할까요?')) return;
       app.setCircuit(LS.circuit.createCircuit());
     });
 
-    // M6 저장: circuit.json 내려받기
     document.getElementById('btn-save').addEventListener('click', function () {
       download('circuit.json', LS.serialize.stringify(app.circuit), 'application/json');
       app.notice('circuit.json으로 저장했습니다.');
     });
 
-    // M6 불러오기: 파일 선택 → 형식 검사 → 오류면 안내
+    // 열기: 형식이 틀리면 알림창으로 이유를 보여 줌
     var fileInput = document.getElementById('file-open');
     document.getElementById('btn-open').addEventListener('click', function () {
       fileInput.value = '';
@@ -295,8 +344,11 @@ window.LogicSim = window.LogicSim || {};
     });
 
     document.getElementById('btn-truth').addEventListener('click', function () { showTruthTable(app); });
+    document.getElementById('btn-help').addEventListener('click', showHelp);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'F1') { e.preventDefault(); showHelp(); }
+    });
 
-    // 순차회로: 클록 실행/일시정지, 한 단계, 초기화
     document.getElementById('btn-run').addEventListener('click', function () { app.toggleClock(); });
     document.getElementById('btn-step').addEventListener('click', function () { app.stepClock(); });
     document.getElementById('btn-reset').addEventListener('click', function () { app.resetState(); });
@@ -326,6 +378,7 @@ window.LogicSim = window.LogicSim || {};
     updateStatus: updateStatus,
     initToolbar: initToolbar,
     showTruthTable: showTruthTable,
+    showHelp: showHelp,
     closeModal: closeModal
   };
 })(window.LogicSim);

@@ -95,11 +95,12 @@ body {
 .canvas-wrap {
   flex: 1;
   position: relative;
-  overflow: hidden;
+  overflow: auto; /* 화면보다 큰 회로는 스크롤 */
 }
 #workspace {
   display: block;
   outline: none;
+  touch-action: none; /* 터치로 끌 때 스크롤 방지 */
 }
 
 /* 속성 패널 */
@@ -240,3 +241,27 @@ table.truth tbody tr:nth-child(even) td:not(.one) { background: #F6F7F8; }
   cursor: pointer;
 }
 .toolbar select:hover { border-color: var(--accent); }
+
+/* 도움말 창 */
+.help h3 { margin: 14px 0 6px; font-size: 14px; color: var(--accent-text); }
+.help h3:first-child { margin-top: 0; }
+.help ul { margin: 0; padding-left: 20px; line-height: 1.7; }
+.help kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--panel);
+  font-family: Consolas, monospace;
+  font-size: 12px;
+}
+.help .ver { margin-top: 14px; color: var(--muted); font-size: 12px; }
+
+/* 1024px 정도 화면에서 툴바 글자 줄바꿈 방지 */
+.toolbar { overflow-x: auto; overflow-y: hidden; }
+.toolbar > * { flex-shrink: 0; white-space: nowrap; }
+.toolbar select { min-width: 0; }
+@media (max-width: 1200px) {
+  .app-title { margin-right: 6px; }
+  .toolbar button { padding: 0 8px; }
+  .toolbar select { width: 130px; }
+}
