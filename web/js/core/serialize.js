@@ -1,4 +1,4 @@
-// M6 저장·불러오기: 회로 ↔ JSON, 형식 검사 (DOM 의존 없음)
+// 저장/불러오기 (M6): 회로 <-> JSON, 형식 검사
 window.LogicSim = window.LogicSim || {};
 
 (function (LS) {
@@ -53,7 +53,7 @@ window.LogicSim = window.LogicSim || {};
   }
 
   // 읽어 들인 객체를 검사해 회로로 만듦
-  // 반환: { circuit, error } — 문제가 있으면 circuit은 null이고 error에 이유
+  // 반환: { circuit, error } (문제가 있으면 circuit = null)
   function fromData(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('회로 파일 형식이 아닙니다.');
     if (data.version !== VERSION) return fail('지원하지 않는 버전입니다 (version: ' + data.version + ').');
@@ -99,7 +99,6 @@ window.LogicSim = window.LogicSim || {};
     return { circuit: circuit, error: null };
   }
 
-  // JSON 문자열 → 회로
   function parse(text) {
     var data;
     try {

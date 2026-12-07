@@ -1,7 +1,5 @@
-// M1 편집기 + M3 배선 UI: 마우스/키보드 처리
-//  - 소자: 배치, 선택, 드래그 이동, 삭제, 입력 스위치 클릭 토글
-//  - 배선: 포트에서 끌어서 다른 포트에 놓거나, 포트 클릭 → 다른 포트 클릭
-//  - 연결선: 클릭해 선택, Delete로 삭제
+// 편집기 (M1) + 배선 조작 (M3)
+// 포인터 이벤트라서 마우스, 터치, 펜 모두 같은 코드로 처리
 window.LogicSim = window.LogicSim || {};
 
 (function (LS) {
@@ -9,7 +7,7 @@ window.LogicSim = window.LogicSim || {};
   var drag = null;        // 소자 끌기: { id, dx, dy, startX, startY, moved }
   var wiring = null;      // 배선 중: { from: {comp, port, dir}, x, y, startX, startY, moved }
 
-  // 마우스 이벤트 좌표 → 캔버스 좌표
+  // 화면 좌표 -> 캔버스 좌표 (스크롤해도 getBoundingClientRect가 맞춰 줌)
   function canvasPoint(canvas, e) {
     var r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -45,13 +43,12 @@ window.LogicSim = window.LogicSim || {};
     return comp;
   }
 
-  // 팔레트 클릭: 작업 영역 가운데쯤에 놓음
+  // 팔레트 클릭 시 화면 가운데쯤에 놓음
   function placeAtCenter(app, type) {
     var def = LS.components.get(type);
     return placeComponent(app, type, app.width / 2 - def.width / 2, app.height / 2 - def.height / 2);
   }
 
-  // 선택한 소자 또는 연결선 삭제
   function deleteSelected(app) {
     if (app.selectedId) {
       LS.circuit.removeComponent(app.circuit, app.selectedId);
@@ -90,6 +87,7 @@ window.LogicSim = window.LogicSim || {};
 
   function onMouseDown(app, e) {
     if (e.button !== 0) return;
+    if (e.pointerType && e.pointerType !== 'mouse') e.preventDefault(); // 터치로 끌 때 화면이 움직이지 않게
     var p = canvasPoint(app.canvas, e);
     app.canvas.focus();
 
@@ -186,9 +184,13 @@ window.LogicSim = window.LogicSim || {};
 
   function init(app) {
     var canvas = app.canvas;
-    canvas.addEventListener('mousedown', function (e) { onMouseDown(app, e); });
-    window.addEventListener('mousemove', function (e) { onMouseMove(app, e); });
-    window.addEventListener('mouseup', function (e) { onMouseUp(app, e); });
+    canvas.addEventListener('pointerdown', function (e) { onMouseDown(app, e); });
+    window.addEventListener('pointermove', function (e) { onMouseMove(app, e); });
+    window.addEventListener('pointerup', function (e) { onMouseUp(app, e); });
+    window.addEventListener('pointercancel', function () {
+      if (drag && drag.moved) app.changed();
+      drag = null;
+    });
     document.addEventListener('keydown', function (e) { onKeyDown(app, e); });
 
     // 팔레트에서 끌어다 놓기

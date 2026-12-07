@@ -1,9 +1,7 @@
-// M2 소자 정의 레지스트리 (DOM 의존 없음)
-// 소자 타입마다 정의 객체 하나:
-//   { type, label, symbol, group, width, height, inputs, outputs, defaultProps,
-//     evaluate(inp, comp) → 출력값 객체, draw(ctx, comp, theme), onEdge(inp, state)(플립플롭만) }
-// 포트 좌표(x, y)는 소자 왼쪽 위 모서리 기준(px)
-// draw는 Canvas 2D 컨텍스트를 인자로 받기만 하므로 이 파일은 DOM 없이도 불러올 수 있음
+// 소자 정의 (M2)
+// 소자마다 { type, label, group, width, height, inputs, outputs, defaultProps,
+//            evaluate(inp, comp), draw(ctx, comp, theme), onEdge(플립플롭만) }
+// 포트 좌표는 소자 왼쪽 위 기준(px)
 window.LogicSim = window.LogicSim || {};
 
 (function (LS) {
@@ -20,7 +18,6 @@ window.LogicSim = window.LogicSim || {};
     return registry[type];
   }
 
-  // 팔레트 표시 순서대로 정의 목록 반환
   function list() {
     return order.map(function (t) { return registry[t]; });
   }
@@ -37,7 +34,7 @@ window.LogicSim = window.LogicSim || {};
     return null;
   }
 
-  // ================= 그리기 도우미 =================
+  // ----- 그리기 도우미 -----
   // theme: { body, stroke, text, muted, high, low, ledOff } (renderer.js가 넘겨 줌)
 
   function line(ctx, x1, y1, x2, y2) {
@@ -70,7 +67,7 @@ window.LogicSim = window.LogicSim || {};
     fillStroke(ctx, th);
   }
 
-  // 기호 안의 작은 이름 (처음 배우는 사람을 위해)
+  // 기호 안에 작은 글씨로 이름 표시
   function caption(ctx, s, x, y, th) {
     ctx.fillStyle = th.muted;
     ctx.font = '9px "Malgun Gothic", sans-serif';
@@ -156,7 +153,7 @@ window.LogicSim = window.LogicSim || {};
     };
   }
 
-  // ================= 입력/출력 =================
+  // ----- 입력/출력 -----
   define({
     type: 'INPUT', label: '입력 스위치', symbol: 'IN', group: 'io',
     width: 40, height: 40,
@@ -242,7 +239,7 @@ window.LogicSim = window.LogicSim || {};
     }
   });
 
-  // ================= 게이트 7종 (2입력 고정, NOT은 1입력) =================
+  // ----- 게이트 7종 (2입력 고정, NOT은 1입력) -----
   var GATES = {
     AND:  { shape: 'and', negate: false, fn: function (a, b) { return a & b; } },
     OR:   { shape: 'or',  negate: false, fn: function (a, b) { return a | b; } },
@@ -274,7 +271,7 @@ window.LogicSim = window.LogicSim || {};
     draw: gateDrawer('not', true, 'NOT')
   });
 
-  // ================= 플립플롭 =================
+  // ----- 플립플롭 -----
   // evaluate는 저장된 상태 q만 내보냄. 상태 변경은 상승 에지에서 엔진이 onEdge를 호출해서 함
   function ffEvaluate(inp, comp) {
     var q = comp.state && comp.state.q ? 1 : 0;

@@ -1,4 +1,4 @@
-// 회로 모델: 소자·연결선 추가·이동·삭제, 연결 규칙, 클릭 판정 (DOM 의존 없음)
+// 회로 모델 (M1, M3): 소자·연결선 추가/이동/삭제, 클릭 판정
 window.LogicSim = window.LogicSim || {};
 
 (function (LS) {
@@ -9,7 +9,6 @@ window.LogicSim = window.LogicSim || {};
     return { version: 1, components: [], wires: [] };
   }
 
-  // 좌표를 가장 가까운 그리드 점에 맞춤
   function snap(v) {
     return Math.round(v / LS.GRID) * LS.GRID;
   }
@@ -99,9 +98,8 @@ window.LogicSim = window.LogicSim || {};
     circuit.components.push(comp);
   }
 
-  // ================= M3 배선 =================
+  // ----- M3 배선 -----
 
-  // 포트가 입력이면 'in', 출력이면 'out', 없으면 null
   function portDir(comp, portName) {
     var def = LS.components.get(comp.type);
     if (!def) return null;
@@ -111,8 +109,7 @@ window.LogicSim = window.LogicSim || {};
     return null;
   }
 
-  // 연결 규칙 검사. 문제가 없으면 null, 있으면 오류 문구
-  //  - from은 출력 포트, to는 입력 포트여야 함 (출력끼리, 입력끼리 연결 금지)
+  // 출력→입력 연결만 허용. 문제 있으면 오류 문구 반환
   function checkWire(circuit, from, to) {
     var a = findComponent(circuit, from.comp);
     var b = findComponent(circuit, to.comp);
@@ -125,7 +122,6 @@ window.LogicSim = window.LogicSim || {};
     return null;
   }
 
-  // 입력 포트에 들어오는 연결선 (없으면 null)
   function wireInto(circuit, compId, port) {
     for (var i = 0; i < circuit.wires.length; i++) {
       var w = circuit.wires[i];
@@ -193,7 +189,6 @@ window.LogicSim = window.LogicSim || {};
     ];
   }
 
-  // 연결선의 화면 경로
   function wirePoints(circuit, w) {
     var a = findComponent(circuit, w.from.comp);
     var b = findComponent(circuit, w.to.comp);
@@ -203,7 +198,6 @@ window.LogicSim = window.LogicSim || {};
     return wirePath(LS.components.portPosition(a, w.from.port), LS.components.portPosition(b, w.to.port), lane);
   }
 
-  // 점과 선분 사이 거리
   function distToSegment(px, py, a, b) {
     var dx = b.x - a.x, dy = b.y - a.y;
     var len2 = dx * dx + dy * dy;
